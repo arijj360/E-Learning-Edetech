@@ -26,7 +26,7 @@ import org.springframework.context.annotation.Configuration;
                         """,
                 contact = @Contact(name = "Équipe E-Learning Edetech")
         ),
-        servers = @Server(url = "http://localhost:8085", description = "Serveur local")
+        servers = @Server(url = "/certification", description = "via api gateway")
 )
 public class OpenApiConfig {
 }
