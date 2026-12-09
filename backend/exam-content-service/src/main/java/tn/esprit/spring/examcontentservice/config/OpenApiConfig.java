@@ -20,9 +20,9 @@ public class OpenApiConfig {
                         .title("Exam Content Service API")
                         .version("1.0.0")
                         .description("Microservice de gestion du contenu des examens "
-                                + "de la plateforme E-Learning Edetech : création, "
-                                + "consultation, modification et suppression des examens "
-                                + "et de leurs questions.")
+                                + "de la plateforme E-Learning Edetech : sujets d'examen oral "
+                                + "(avec tirage aléatoire), grilles d'évaluation, critères "
+                                + "et descripteurs.")
                         .contact(new Contact()
                                 .name("Équipe Edetech")
                                 .email("contact@edetech.tn"))
@@ -32,6 +32,9 @@ public class OpenApiConfig {
                 .servers(List.of(
                         new Server()
                                 .url("http://localhost:8082")
-                                .description("Serveur local")));
+                                .description("Acces direct au service"),
+                        new Server()
+                                .url("http://localhost:8089/exam-content")
+                                .description("Via l'API Gateway")));
     }
 }
