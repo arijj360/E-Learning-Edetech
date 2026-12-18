@@ -2,6 +2,7 @@ package com.edetech.recordservice.controller;
 
 import com.edetech.recordservice.dto.RecordingResponse;
 import com.edetech.recordservice.dto.TranscriptResponse;
+import com.edetech.recordservice.entity.RecordingMode;
 import com.edetech.recordservice.entity.RecordingStatus;
 import com.edetech.recordservice.exception.GlobalExceptionHandler;
 import com.edetech.recordservice.exception.RecordingNotFoundException;
@@ -39,6 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(RecordingController.class)
 @Import(GlobalExceptionHandler.class)
+@org.springframework.boot.context.properties.EnableConfigurationProperties(
+        com.edetech.recordservice.config.RecordingRules.class)
 @DisplayName("RecordingController — Tests Web MVC")
 class RecordingControllerTest {
 
@@ -59,7 +62,7 @@ class RecordingControllerTest {
         @DisplayName("✅ Upload valide → 201 Created avec le body JSON")
         void upload_valid_returns201() throws Exception {
             RecordingResponse body = response(1L, RecordingStatus.UPLOADED);
-            given(recordingService.upload(any(), eq(42L), eq("FR"))).willReturn(body);
+            given(recordingService.upload(any(), eq(42L), eq("FR"), eq(RecordingMode.TRAINING), isNull())).willReturn(body);
 
             mockMvc.perform(multipart("/api/recordings")
                             .file(wavFile())
@@ -171,6 +174,48 @@ class RecordingControllerTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // PATCH /api/recordings/{id}
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("PATCH /api/recordings/{id}")
+    class PatchRecording {
+
+        @Test
+        @DisplayName("✅ Modification valide → 200 OK")
+        void patch_valid_returns200() throws Exception {
+            given(recordingService.update(eq(1L), any()))
+                    .willReturn(response(1L, RecordingStatus.TRANSCRIBED));
+
+            mockMvc.perform(patch("/api/recordings/1")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"language\":\"FR\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(1));
+        }
+
+        @Test
+        @DisplayName("❌ ID inexistant → 404 Not Found")
+        void patch_unknown_returns404() throws Exception {
+            given(recordingService.update(eq(99L), any())).willThrow(new RecordingNotFoundException(99L));
+
+            mockMvc.perform(patch("/api/recordings/99")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"language\":\"EN\"}"))
+                    .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("❌ JSON invalide → 400 Bad Request")
+        void patch_malformedJson_returns400() throws Exception {
+            mockMvc.perform(patch("/api/recordings/1")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{"))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // DELETE /api/recordings/{id}
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -204,6 +249,7 @@ class RecordingControllerTest {
     }
 
     private RecordingResponse response(Long id, RecordingStatus status) {
-        return new RecordingResponse(id, 42L, "FR", "oral_exam.wav", null, status, NOW);
+        return new RecordingResponse(id, 42L, "FR", "oral_exam.wav", 12, status,
+                RecordingMode.TRAINING, null, null, false, null, false, NOW);
     }
 }

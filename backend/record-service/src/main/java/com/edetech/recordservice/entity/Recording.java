@@ -2,14 +2,21 @@ package com.edetech.recordservice.entity;
 
 import jakarta.persistence.*;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import java.time.LocalDateTime;
 
 /**
  * Entité principale représentant un enregistrement audio soumis par un utilisateur.
- * Cycle de vie : UPLOADED → PROCESSING → TRANSCRIBED (ou FAILED).
+ * Cycle de vie : voir {@link RecordingStatus}.
  */
 @Entity
-@Table(name = "recordings")
+@DynamicUpdate // evite que la transcription asynchrone ecrase un PATCH simultane
+@Table(name = "recordings", uniqueConstraints = {
+        // Garantissent les regles meme si deux requetes arrivent en meme temps
+        @UniqueConstraint(name = "uk_recording_content", columnNames = {"user_id", "content_hash"}),
+        @UniqueConstraint(name = "uk_recording_attempt", columnNames = {"user_id", "session_id", "attempt_number"})
+})
 public class Recording {
 
     @Id
@@ -17,7 +24,7 @@ public class Recording {
     private Long id;
 
     /** Identifiant de l'utilisateur propriétaire de l'enregistrement. */
-    @Column(nullable = false)
+    @Column(name = "user_id", nullable = false)
     private Long userId;
 
     /** Code langue ISO-639-1 : "FR" ou "EN". */
@@ -32,7 +39,35 @@ public class Recording {
     @Column(nullable = false)
     private String filePath;
 
-    /** Durée audio en secondes (null tant qu'elle n'est pas mesurée). */
+    /** Empreinte SHA-256 du fichier, utilisée pour bloquer les doublons. */
+    @Column(name = "content_hash", nullable = false, length = 64)
+    private String contentHash;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private RecordingMode mode = RecordingMode.TRAINING;
+
+    /** Session d'examen ou de simulation (obligatoire en EXAM). */
+    @Column(name = "session_id")
+    private Long sessionId;
+
+    /** Numéro de tentative, renseigné seulement si le mode limite les tentatives. */
+    @Column(name = "attempt_number")
+    private Integer attemptNumber;
+
+    /** Un enregistrement verrouillé ne peut être ni modifié ni supprimé. */
+    @Column(nullable = false)
+    private boolean locked;
+
+    /** Raison du dernier échec de transcription. */
+    @Column(length = 500)
+    private String failureReason;
+
+    /** Vrai quand le broker a confirmé la réception de RecordingTranscribed. */
+    @Column(nullable = false)
+    private boolean eventPublished;
+
+    /** Durée audio en secondes, mesurée par le serveur. */
     private Integer durationSeconds;
 
     @Enumerated(EnumType.STRING)
@@ -68,6 +103,27 @@ public class Recording {
 
     public Integer getDurationSeconds() { return durationSeconds; }
     public void setDurationSeconds(Integer durationSeconds) { this.durationSeconds = durationSeconds; }
+
+    public String getContentHash() { return contentHash; }
+    public void setContentHash(String contentHash) { this.contentHash = contentHash; }
+
+    public RecordingMode getMode() { return mode; }
+    public void setMode(RecordingMode mode) { this.mode = mode; }
+
+    public Long getSessionId() { return sessionId; }
+    public void setSessionId(Long sessionId) { this.sessionId = sessionId; }
+
+    public Integer getAttemptNumber() { return attemptNumber; }
+    public void setAttemptNumber(Integer attemptNumber) { this.attemptNumber = attemptNumber; }
+
+    public boolean isLocked() { return locked; }
+    public void setLocked(boolean locked) { this.locked = locked; }
+
+    public String getFailureReason() { return failureReason; }
+    public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
+
+    public boolean isEventPublished() { return eventPublished; }
+    public void setEventPublished(boolean eventPublished) { this.eventPublished = eventPublished; }
 
     public RecordingStatus getStatus() { return status; }
     public void setStatus(RecordingStatus status) { this.status = status; }

@@ -1,6 +1,6 @@
 spring:
   application:
-    name: RECORDING-SERVICE
+    name: RECORD-SERVICE
 
   # ── Base de données ──────────────────────────────────────────────────────────
   datasource:
@@ -18,11 +18,19 @@ spring:
       enabled: true
       path: /h2-console
 
+  # ── RabbitMQ (docker compose up -d) ──────────────────────────────────────────
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: simple
+
   # ── Upload multipart ─────────────────────────────────────────────────────────
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 11MB # le fichier de 10 Mo plus les autres champs
 
 # ── Serveur ──────────────────────────────────────────────────────────────────
 server:
@@ -31,21 +39,34 @@ server:
     include-message: always
     include-binding-errors: always
 
-# ── Eureka (désactivé en local, activé via variables d'environnement) ────────
+# ── Eureka (EUREKA_REGISTER=false et EUREKA_FETCH=false pour désactiver) ────────
 eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
-    register-with-eureka: ${EUREKA_REGISTER:false}
-    fetch-registry: ${EUREKA_FETCH:false}
+    register-with-eureka: ${EUREKA_REGISTER:true}
+    fetch-registry: ${EUREKA_FETCH:true}
 
 # ── Stockage des fichiers audio ───────────────────────────────────────────────
 recording:
   storage:
     path: ${RECORDING_STORAGE_PATH:./data/recordings}
   transcription:
-    # Délai simulé en ms pour le stub (remplacez par 0 en prod avec un vrai client)
+    # vosk (reel, hors ligne) ou stub (texte fictif)
+    engine: ${TRANSCRIPTION_ENGINE:vosk}
+    models-path: ${VOSK_MODELS_PATH:./models}
+    # Délai simulé en ms, utilisé seulement par le stub
     stub-delay-ms: ${TRANSCRIPTION_STUB_DELAY_MS:2000}
+  events:
+    # rabbit ou log (sans broker)
+    publisher: ${EVENTS_PUBLISHER:rabbit}
+    # Renvoi des evenements non publies quand RabbitMQ etait arrete
+    retry-delay-ms: 15000
+  # Regles par mode (max-attempts : 0 = illimite)
+  rules:
+    TRAINING:   { min-seconds: 1,  max-seconds: 300, max-attempts: 0, locked: false }
+    SIMULATION: { min-seconds: 5,  max-seconds: 180, max-attempts: 0, locked: false }
+    EXAM:       { min-seconds: 30, max-seconds: 120, max-attempts: 2, locked: true }
 
 # ── Actuator ─────────────────────────────────────────────────────────────────
 management:

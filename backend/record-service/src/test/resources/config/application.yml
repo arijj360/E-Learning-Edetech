@@ -1,0 +1,13 @@
+# Complete src/main/resources/application.yml pendant les tests : ni Vosk, ni RabbitMQ
+recording:
+  storage:
+    path: ./target/test-recordings
+  transcription:
+    engine: stub
+    stub-delay-ms: 0
+  events:
+    publisher: log
+
+eureka:
+  client:
+    enabled: false

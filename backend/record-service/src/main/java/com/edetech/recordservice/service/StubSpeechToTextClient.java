@@ -1,6 +1,7 @@
 package com.edetech.recordservice.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
@@ -13,11 +14,11 @@ import java.util.concurrent.ThreadLocalRandom;
  * configurable via {@code recording.transcription.stub-delay-ms} puis retourne
  * un texte fictif avec un score de confiance aléatoire.</p>
  *
- * <p><strong>Pour la production</strong>, créez une classe {@code WhisperSpeechToTextClient}
- * ou {@code VoskSpeechToTextClient} qui implémente {@link SpeechToTextClient} et
- * annotez-la {@code @Primary} ou utilisez un profil Spring {@code @Profile("prod")}.</p>
+ * <p>Activée avec {@code recording.transcription.engine=stub}. Par défaut, c'est
+ * {@link VoskSpeechToTextClient} qui est utilisé.</p>
  */
 @Component
+@ConditionalOnProperty(name = "recording.transcription.engine", havingValue = "stub")
 public class StubSpeechToTextClient implements SpeechToTextClient {
 
     private final long stubDelayMs;
