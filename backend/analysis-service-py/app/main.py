@@ -1,16 +1,30 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import database
+from app import consumer, database
 from app.routers import router
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("analysis")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     database.connect()
     await database.ping()
+
+    rabbit = None
+    try:
+        rabbit = await consumer.start_consumer()
+    except Exception as exc:  # le REST reste utilisable sans RabbitMQ
+        logger.warning("RabbitMQ indisponible, consommateur non démarré : %s", exc)
+
     yield
+
+    if rabbit is not None:
+        await rabbit.close()
     database.disconnect()
 
 
