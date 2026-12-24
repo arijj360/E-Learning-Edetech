@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     rabbitmq_queue: str = "analysis.simulation-finished"
     rabbitmq_routing_key: str = "simulation.finished"
 
+    eureka_server: str = "http://localhost:8761/eureka/"
+    app_name: str = "analysis-service"
+    app_host: str = "localhost"
+    app_port: int = 8087
+
     model_config = SettingsConfigDict(env_file=".env")
 
 
