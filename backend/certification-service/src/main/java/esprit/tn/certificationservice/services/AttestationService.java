@@ -4,6 +4,7 @@ import esprit.tn.certificationservice.entities.Attestation;
 import esprit.tn.certificationservice.entities.Certification;
 import esprit.tn.certificationservice.exceptions.ResourceNotFoundException;
 import esprit.tn.certificationservice.iservices.IAttestationService;
+import esprit.tn.certificationservice.producer.AttestationProducer;
 import esprit.tn.certificationservice.repositories.AttestationRepository;
 import esprit.tn.certificationservice.repositories.CertificationRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ public class AttestationService implements IAttestationService {
 
     private final AttestationRepository repository;
     private final CertificationRepository certificationRepository;
+    private final AttestationProducer attestationProducer;
 
     private void linkDetails(Attestation a) {
         if (a.getDetails() == null) a.setDetails(new ArrayList<>());
@@ -40,7 +42,12 @@ public class AttestationService implements IAttestationService {
         }
         if (attestation.getIssuedAt() == null) attestation.setIssuedAt(LocalDateTime.now());
         linkDetails(attestation);
-        return repository.save(attestation);
+
+        Attestation saved = repository.save(attestation);
+        attestationProducer.envoyerNotification(
+                "Attestation " + saved.getReference()
+                        + " délivrée à l'utilisateur " + saved.getUserKeycloakId());
+        return saved;
     }
 
     @Override

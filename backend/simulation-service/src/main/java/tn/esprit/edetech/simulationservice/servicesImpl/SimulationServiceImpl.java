@@ -10,6 +10,7 @@ import tn.esprit.edetech.simulationservice.entities.*;
 import tn.esprit.edetech.simulationservice.feignclients.ExamContentClient;
 import tn.esprit.edetech.simulationservice.feignclients.RecordingClient;
 import tn.esprit.edetech.simulationservice.feignclients.UserProgressClient;
+import tn.esprit.edetech.simulationservice.producer.SimulationProducer;
 import tn.esprit.edetech.simulationservice.repositories.SimulationSessionRepository;
 import tn.esprit.edetech.simulationservice.repositories.SimulationTurnRepository;
 import tn.esprit.edetech.simulationservice.services.SimulationService;
@@ -29,6 +30,7 @@ public class SimulationServiceImpl implements SimulationService {
     private final UserProgressClient userProgressClient;
     private final ExamContentClient examContentClient;
     private final RecordingClient recordingClient;
+    private final SimulationProducer simulationProducer;
 
     @Override
     public SimulationResponse create(CreateSimulationRequest request) {
@@ -134,7 +136,11 @@ public class SimulationServiceImpl implements SimulationService {
         session.setStatus(SimulationStatus.FINISHED);
         session.setEndedAt(LocalDateTime.now());
         SimulationSession saved = sessionRepository.save(session);
-        // TODO étape 4 : publier SimulationFinished dans RabbitMQ
+        // étape 4 : publier SimulationFinished dans RabbitMQ
+        simulationProducer.envoyerSimulationTerminee(
+                saved.getUserKeycloakId(),
+                1L, // id de certification provisoire
+                saved.getOverallScore() != null ? saved.getOverallScore() : 0.0);
         return toResponse(saved);
     }
 
