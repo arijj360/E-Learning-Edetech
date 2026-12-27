@@ -1,5 +1,6 @@
 package com.oralis.userprogress.controller;
 
+import com.oralis.userprogress.dto.FeedbackDto;
 import com.oralis.userprogress.dto.TargetLevelRequest;
 import com.oralis.userprogress.dto.UserRequest;
 import com.oralis.userprogress.dto.UserResponse;
@@ -34,6 +35,12 @@ public class UserController {
     @Operation(summary = "Get user by ID", description = "Retrieve a specific user by their ID")
     public ResponseEntity<UserResponse> getUserById(@PathVariable Long id) {
         return ResponseEntity.ok(userService.getUserById(id));
+    }
+
+    @GetMapping("/{id}/feedbacks")
+    @Operation(summary = "Get feedbacks for a user", description = "Verify the user exists and retrieve their feedbacks from feedback-service via OpenFeign")
+    public ResponseEntity<List<FeedbackDto>> getUserFeedbacks(@PathVariable Long id) {
+        return ResponseEntity.ok(userService.getUserFeedbacks(id));
     }
     
     @PostMapping
