@@ -7,6 +7,7 @@ import com.edetech.recordservice.dto.RecordingUpdateRequest;
 import com.edetech.recordservice.dto.StatusHistoryResponse;
 import com.edetech.recordservice.dto.TranscriptResponse;
 import com.edetech.recordservice.entity.RecordingMode;
+import com.edetech.recordservice.security.RecordingAccess;
 import com.edetech.recordservice.service.RecordingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -21,6 +22,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -41,9 +44,12 @@ public class RecordingController {
 
     private final RecordingRules rules;
 
-    public RecordingController(RecordingService recordingService, RecordingRules rules) {
+    private final RecordingAccess access;
+
+    public RecordingController(RecordingService recordingService, RecordingRules rules, RecordingAccess access) {
         this.recordingService = recordingService;
         this.rules = rules;
+        this.access = access;
     }
 
     // ── GET /api/recordings/rules ─────────────────────────────────────────────
@@ -64,7 +70,8 @@ public class RecordingController {
     @Operation(
             summary = "Soumettre un enregistrement audio",
             description = "Verifie le format reel, la taille (max 10 Mo), la duree selon le mode, les doublons " +
-                    "et les tentatives, puis lance la transcription en arriere-plan."
+                    "et les tentatives, puis lance la transcription en arriere-plan. " +
+                    "Le proprietaire est l'utilisateur du token (claim user_id)."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Enregistrement cree — statut VALIDATED"),
@@ -79,23 +86,23 @@ public class RecordingController {
             @Parameter(description = "Fichier audio (.wav, .mp3, .ogg, max 10 Mo)") MultipartFile file,
 
             @RequestParam
-            @Parameter(description = "Identifiant de l'utilisateur proprietaire", example = "42") Long userId,
-
-            @RequestParam
             @Parameter(description = "Langue de l'enregistrement : FR ou EN", example = "FR") String language,
 
             @RequestParam(defaultValue = "TRAINING")
             @Parameter(description = "Mode : les regles appliquees en dependent") RecordingMode mode,
 
             @RequestParam(required = false)
-            @Parameter(description = "Session d'examen ou de simulation (obligatoire en EXAM)") Long sessionId
+            @Parameter(description = "Session d'examen ou de simulation (obligatoire en EXAM)") Long sessionId,
+
+            Authentication authentication
     ) {
-        return recordingService.upload(file, userId, language, mode, sessionId);
+        return recordingService.upload(file, access.currentUserId(authentication), language, mode, sessionId);
     }
 
     // ── GET /api/recordings/{id} ──────────────────────────────────────────────
 
     @GetMapping("/{id}")
+    @PreAuthorize("@recordingAccess.canRead(authentication, #id)")
     @Operation(summary = "Consulter les metadonnees d'un enregistrement")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Enregistrement trouve"),
@@ -111,6 +118,7 @@ public class RecordingController {
     // ── GET /api/recordings/{id}/transcript ───────────────────────────────────
 
     @GetMapping("/{id}/transcript")
+    @PreAuthorize("@recordingAccess.canRead(authentication, #id)")
     @Operation(
             summary = "Lire la transcription d'un enregistrement",
             description = "Retourne 409 (CONFLICT) avec le statut courant tant que la transcription n'est pas terminee."
@@ -127,6 +135,7 @@ public class RecordingController {
     // ── GET /api/recordings/{id}/history ──────────────────────────────────────
 
     @GetMapping("/{id}/history")
+    @PreAuthorize("@recordingAccess.canRead(authentication, #id)")
     @Operation(
             summary = "Voir le cycle de vie d'un enregistrement",
             description = "Tous les changements de statut, du plus ancien au plus recent."
@@ -138,6 +147,7 @@ public class RecordingController {
     // ── POST /api/recordings/{id}/retry ───────────────────────────────────────
 
     @PostMapping("/{id}/retry")
+    @PreAuthorize("@recordingAccess.isOwner(authentication, #id)")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(summary = "Relancer une transcription en echec", description = "Possible seulement au statut FAILED.")
     @ApiResponses({
@@ -154,7 +164,7 @@ public class RecordingController {
     @PostMapping("/{id}/analyzed")
     @Operation(
             summary = "Signaler la fin de l'analyse",
-            description = "Appele par analysis-service. Passe le statut de TRANSCRIBED a ANALYZED."
+            description = "Appele par analysis-service (role SERVICE). Passe le statut de TRANSCRIBED a ANALYZED."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Statut ANALYZED"),
@@ -170,19 +180,22 @@ public class RecordingController {
     @GetMapping
     @Operation(
             summary = "Lister les enregistrements d'un utilisateur",
-            description = "Resultats pagines. Parametres Pageable : page, size, sort."
+            description = "Un apprenant voit les siens ; un formateur indique userId. Parametres Pageable : page, size, sort."
     )
     @ApiResponse(responseCode = "200", description = "Liste paginee")
     public Page<RecordingResponse> list(
-            @RequestParam @Parameter(description = "Identifiant de l'utilisateur", example = "42") Long userId,
-            @ParameterObject @PageableDefault(size = 20) Pageable pageable
+            @RequestParam(required = false)
+            @Parameter(description = "Obligatoire pour un formateur, inutile pour un apprenant") Long userId,
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable,
+            Authentication authentication
     ) {
-        return recordingService.list(userId, pageable);
+        return recordingService.list(access.listedUserId(authentication, userId), pageable);
     }
 
     // ── PATCH /api/recordings/{id} ────────────────────────────────────────────
 
     @PatchMapping("/{id}")
+    @PreAuthorize("@recordingAccess.isOwner(authentication, #id)")
     @Operation(
             summary = "Modifier un enregistrement",
             description = "Modification partielle : seuls les champs envoyes (fileName, language) sont mis a jour."
@@ -204,6 +217,7 @@ public class RecordingController {
     // ── DELETE /api/recordings/{id} ───────────────────────────────────────────
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@recordingAccess.isOwner(authentication, #id)")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
             summary = "Supprimer un enregistrement",

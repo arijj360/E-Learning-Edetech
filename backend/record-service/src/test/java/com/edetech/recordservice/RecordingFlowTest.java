@@ -19,6 +19,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.edetech.recordservice.TestTokens.apprenant;
+import static com.edetech.recordservice.TestTokens.service;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,11 +44,11 @@ class RecordingFlowTest {
     @MockitoBean SpeechToTextClient speechToText;
     @MockitoBean RecordingEventPublisher publisher;
 
-    private String userId;
+    private long userId;
 
     @BeforeEach
     void setUp() {
-        userId = String.valueOf(USER.incrementAndGet());
+        userId = USER.incrementAndGet();
         given(speechToText.transcribe(any(), any())).willReturn(new TranscriptionResult("Bonjour", 0.9));
     }
 
@@ -58,12 +60,12 @@ class RecordingFlowTest {
                 .andExpect(jsonPath("$.durationSeconds").value(2)));
         awaitStatus(id, "TRANSCRIBED");
 
-        mvc.perform(post("/api/recordings/{id}/analyzed", id))
+        mvc.perform(post("/api/recordings/{id}/analyzed", id).with(service()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANALYZED"));
-        mvc.perform(get("/api/recordings/{id}/history", id)).andExpect(jsonPath("$[*].to",
+        mvc.perform(get("/api/recordings/{id}/history", id).with(apprenant(userId))).andExpect(jsonPath("$[*].to",
                 contains("UPLOADED", "VALIDATED", "PROCESSING", "TRANSCRIBED", "ANALYZED")));
-        mvc.perform(get("/api/recordings/{id}/transcript", id)).andExpect(jsonPath("$.text").value("Bonjour"));
-        mvc.perform(post("/api/recordings/{id}/analyzed", id))
+        mvc.perform(get("/api/recordings/{id}/transcript", id).with(apprenant(userId))).andExpect(jsonPath("$.text").value("Bonjour"));
+        mvc.perform(post("/api/recordings/{id}/analyzed", id).with(service()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("INVALID_STATUS_TRANSITION"));
     }
@@ -79,14 +81,14 @@ class RecordingFlowTest {
         long id = created(upload(audio(2), "TRAINING", null));
         try {
             awaitStatus(id, "PROCESSING");
-            mvc.perform(delete("/api/recordings/{id}", id)).andExpect(status().isConflict());
-            mvc.perform(post("/api/recordings/{id}/analyzed", id)).andExpect(status().isConflict());
+            mvc.perform(delete("/api/recordings/{id}", id).with(apprenant(userId))).andExpect(status().isConflict());
+            mvc.perform(post("/api/recordings/{id}/analyzed", id).with(service())).andExpect(status().isConflict());
         } finally {
             release.countDown();
         }
         awaitStatus(id, "TRANSCRIBED");
-        mvc.perform(delete("/api/recordings/{id}", id)).andExpect(status().isNoContent());
-        mvc.perform(get("/api/recordings/{id}", id)).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/recordings/{id}", id).with(apprenant(userId))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/recordings/{id}", id).with(apprenant(userId))).andExpect(status().isNotFound());
     }
 
     @Test
@@ -96,7 +98,7 @@ class RecordingFlowTest {
         created(upload(file, "TRAINING", null));
         upload(file, "SIMULATION", null).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("DUPLICATE_RECORDING"));
-        userId = String.valueOf(USER.incrementAndGet());
+        userId = USER.incrementAndGet();
         created(upload(file, "TRAINING", null));
     }
 
@@ -125,8 +127,8 @@ class RecordingFlowTest {
                 .andExpect(jsonPath("$.error").value("ATTEMPTS_EXHAUSTED"));
         created(upload(audio(40), "EXAM", "8"));
 
-        mvc.perform(delete("/api/recordings/{id}", id)).andExpect(status().isLocked());
-        mvc.perform(patch("/api/recordings/{id}", id).contentType("application/json")
+        mvc.perform(delete("/api/recordings/{id}", id).with(apprenant(userId))).andExpect(status().isLocked());
+        mvc.perform(patch("/api/recordings/{id}", id).with(apprenant(userId)).contentType("application/json")
                 .content("{\"language\":\"EN\"}")).andExpect(status().isLocked());
     }
 
@@ -136,13 +138,13 @@ class RecordingFlowTest {
         given(speechToText.transcribe(any(), any())).willThrow(new IllegalStateException("moteur en panne"));
         long id = created(upload(audio(2), "TRAINING", null));
         awaitStatus(id, "FAILED");
-        mvc.perform(get("/api/recordings/{id}", id))
+        mvc.perform(get("/api/recordings/{id}", id).with(apprenant(userId)))
                 .andExpect(jsonPath("$.failureReason").value("moteur en panne"));
 
         org.mockito.Mockito.doReturn(new TranscriptionResult("ok", 1)).when(speechToText).transcribe(any(), any());
-        mvc.perform(post("/api/recordings/{id}/retry", id)).andExpect(status().isAccepted());
+        mvc.perform(post("/api/recordings/{id}/retry", id).with(apprenant(userId))).andExpect(status().isAccepted());
         awaitStatus(id, "TRANSCRIBED");
-        mvc.perform(post("/api/recordings/{id}/retry", id)).andExpect(status().isConflict());
+        mvc.perform(post("/api/recordings/{id}/retry", id).with(apprenant(userId))).andExpect(status().isConflict());
     }
 
     @Test
@@ -155,7 +157,7 @@ class RecordingFlowTest {
         verify(publisher, timeout(5000).atLeast(2)).publishRecordingTranscribed(argThat(
                 event -> event != null && event.recordingId() == id && event.text().equals("Bonjour")));
         for (int i = 0; i < 50 && !(boolean) JsonPath.read(json(id), "$.eventPublished"); i++) Thread.sleep(50);
-        mvc.perform(get("/api/recordings/{id}", id)).andExpect(jsonPath("$.eventPublished").value(true));
+        mvc.perform(get("/api/recordings/{id}", id).with(apprenant(userId))).andExpect(jsonPath("$.eventPublished").value(true));
     }
 
     private MockMultipartFile audio(double seconds) {
@@ -164,7 +166,7 @@ class RecordingFlowTest {
 
     private ResultActions upload(MockMultipartFile file, String mode, String sessionId) throws Exception {
         var request = multipart("/api/recordings").file(file)
-                .param("userId", userId).param("language", "FR").param("mode", mode);
+                .with(apprenant(userId)).param("language", "FR").param("mode", mode);
         if (sessionId != null) request.param("sessionId", sessionId);
         return mvc.perform(request);
     }
@@ -175,11 +177,11 @@ class RecordingFlowTest {
     }
 
     private String json(long id) throws Exception {
-        return mvc.perform(get("/api/recordings/{id}", id)).andReturn().getResponse().getContentAsString();
+        return mvc.perform(get("/api/recordings/{id}", id).with(apprenant(userId))).andReturn().getResponse().getContentAsString();
     }
 
     private void awaitStatus(long id, String expected) throws Exception {
         for (int i = 0; i < 100 && !expected.equals(JsonPath.read(json(id), "$.status")); i++) Thread.sleep(50);
-        mvc.perform(get("/api/recordings/{id}", id)).andExpect(jsonPath("$.status").value(expected));
+        mvc.perform(get("/api/recordings/{id}", id).with(apprenant(userId))).andExpect(jsonPath("$.status").value(expected));
     }
 }

@@ -1,0 +1,138 @@
+{
+  "realm": "oral-platform",
+  "displayName": "Edetech - Oral Platform",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 1800,
+  "roles": {
+    "realm": [
+      { "name": "APPRENANT", "description": "Apprenant : consulte sa propre progression" },
+      { "name": "FORMATEUR", "description": "Formateur : dashboard de ses groupes" },
+      { "name": "ETABLISSEMENT", "description": "Etablissement : indicateurs agreges" },
+      { "name": "SERVICE", "description": "Appels internes entre microservices (jamais attribue a une personne)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "oral-web",
+      "name": "Application web / mobile Edetech",
+      "description": "Client public (SPA et mobile) : Authorization Code + PKCE S256",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:3000/*",
+        "http://localhost:8081/*",
+        "http://localhost:19006/*",
+        "http://localhost:8089/*",
+        "https://oauth.pstmn.io/v1/callback"
+      ],
+      "webOrigins": ["+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "user_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "user_id",
+            "claim.name": "user_id",
+            "jsonType.label": "long",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "analysis-service",
+      "name": "analysis-service (compte de service)",
+      "description": "Client confidentiel : client credentials uniquement. Secret de developpement, a changer ailleurs.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "analysis-service-dev-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "apprenant",
+      "email": "apprenant@edetech.local",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Apprenant",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "apprenant", "temporary": false }],
+      "attributes": { "user_id": ["42"] },
+      "realmRoles": ["default-roles-oral-platform", "APPRENANT"]
+    },
+    {
+      "username": "apprenant2",
+      "email": "apprenant2@edetech.local",
+      "emailVerified": true,
+      "firstName": "Bilel",
+      "lastName": "Apprenant",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "apprenant2", "temporary": false }],
+      "attributes": { "user_id": ["43"] },
+      "realmRoles": ["default-roles-oral-platform", "APPRENANT"]
+    },
+    {
+      "username": "formateur",
+      "email": "formateur@edetech.local",
+      "emailVerified": true,
+      "firstName": "Fares",
+      "lastName": "Formateur",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "formateur", "temporary": false }],
+      "attributes": { "user_id": ["1"] },
+      "realmRoles": ["default-roles-oral-platform", "FORMATEUR"]
+    },
+    {
+      "username": "etablissement",
+      "email": "etablissement@edetech.local",
+      "emailVerified": true,
+      "firstName": "Esprit",
+      "lastName": "Etablissement",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "etablissement", "temporary": false }],
+      "attributes": { "user_id": ["2"] },
+      "realmRoles": ["default-roles-oral-platform", "ETABLISSEMENT"]
+    },
+    {
+      "username": "service-account-analysis-service",
+      "enabled": true,
+      "serviceAccountClientId": "analysis-service",
+      "realmRoles": ["SERVICE"]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": ["{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"user_id\",\"displayName\":\"Identifiant numerique (userId)\",\"validations\":{\"integer\":{\"min\":1}},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"]
+        }
+      }
+    ]
+  }
+}

@@ -42,6 +42,7 @@ Toute autre transition est refusée (409). Un fichier refusé au contrôle n'est
 cd E-Learning-Edetech/backend/record-service
 powershell -ExecutionPolicy Bypass -File scripts/download-models.ps1   # une seule fois
 docker compose up -d                                                  # RabbitMQ
+docker compose -f ../keycloak/docker-compose.yml up -d                # Keycloak
 ./mvnw.cmd spring-boot:run
 ```
 
@@ -50,7 +51,7 @@ Le service écoute sur **`http://localhost:8037`**.
 | URL | Description |
 |-----|-------------|
 | `http://localhost:8037/swagger-ui/index.html` | Documentation interactive (Swagger UI) |
-| `http://localhost:8037/h2-console` | Console H2 (dev uniquement) |
+| `http://localhost:8037/h2-console` | Console H2, seulement avec `H2_CONSOLE_ENABLED=true` (accès à la base sans token) |
 | `http://localhost:8037/actuator/health` | Health check |
 | `http://localhost:15672` | Interface RabbitMQ (guest / guest) |
 
@@ -63,13 +64,29 @@ Le service écoute sur **`http://localhost:8037`**.
 | `POST` | `/api/recordings` | Soumettre un enregistrement audio | `201 Created` |
 | `GET` | `/api/recordings/{id}` | Métadonnées d'un enregistrement | `200 OK` |
 | `GET` | `/api/recordings/{id}/transcript` | Transcription (409 si pas prête) | `200 OK` |
-| `GET` | `/api/recordings?userId=42` | Liste paginée (page, size, sort) | `200 OK` |
+| `GET` | `/api/recordings` | Liste paginée (page, size, sort) | `200 OK` |
 | `GET` | `/api/recordings/rules` | Règles de chaque mode | `200 OK` |
 | `GET` | `/api/recordings/{id}/history` | Historique des statuts | `200 OK` |
 | `POST` | `/api/recordings/{id}/retry` | Relancer une transcription `FAILED` | `202 Accepted` |
 | `POST` | `/api/recordings/{id}/analyzed` | Fin d'analyse, appelé par analysis-service | `200 OK` |
 | `PATCH` | `/api/recordings/{id}` | Modifier `fileName` et/ou `language` (JSON) | `200 OK` |
 | `DELETE` | `/api/recordings/{id}` | Suppression RGPD | `204 No Content` |
+
+### Sécurité (Keycloak)
+
+Chaque appel doit envoyer `Authorization: Bearer <access_token>`. Comptes de test et obtention
+d'un token : `backend/keycloak/README.md`. Dans Swagger, coller le token avec le bouton **Authorize**.
+
+| Rôle | Accès |
+|------|-------|
+| `APPRENANT` | Dépose, lit, modifie, relance et supprime **ses** enregistrements |
+| `FORMATEUR` | Lecture seule de tous les enregistrements (`?userId=` obligatoire pour la liste) |
+| `ETABLISSEMENT` | Seulement `/rules` |
+| `SERVICE` | Seulement `/{id}/analyzed` (compte de service d'analysis-service) |
+
+Le propriétaire est lu dans le claim `user_id` du token : le `POST` n'a plus de paramètre `userId`.
+Sans token valide : `401`. Rôle insuffisant ou enregistrement d'un autre : `403`.
+Swagger, `/actuator/health` et `/actuator/info` restent publics.
 
 ### Formats audio acceptés
 `.wav` · `.mp3` · `.ogg` — maximum **10 Mo** (OGG : codec Vorbis seulement, pas Opus)
@@ -92,6 +109,8 @@ Le service écoute sur **`http://localhost:8037`**.
 | `RABBITMQ_HOST`, `RABBITMQ_PORT` | `localhost`, `5672` | Adresse de RabbitMQ |
 | `EUREKA_SERVER_URL` | `http://localhost:8761/eureka/` | URL du serveur Eureka |
 | `EUREKA_REGISTER`, `EUREKA_FETCH` | `true` | Activer l'inscription Eureka |
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/oral-platform` | Issuer des JWT acceptés |
+| `H2_CONSOLE_ENABLED` | `false` | Activer la console H2 |
 | `RECORDING_STORAGE_PATH` | `./data/recordings` | Variable d'environnement pour le chemin de stockage |
 
 ---
@@ -135,7 +154,6 @@ void onTranscribed(RecordingTranscribedEvent event) {
 
 ## 🚫 Hors périmètre (session actuelle)
 
-- ❌ Authentification Keycloak/JWT (session 8)
 - ❌ Conteneurisation Docker (session 9)
 - ❌ Appels synchrones vers d'autres microservices
 

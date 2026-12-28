@@ -23,6 +23,10 @@ public interface RecordingRepository extends JpaRepository<Recording, Long> {
 
     List<Recording> findTop50ByStatusInAndEventPublishedFalseOrderByIdAsc(List<RecordingStatus> statuses);
 
+    /** Propriétaire d'un enregistrement, pour le contrôle d'accès. */
+    @Query("select r.userId from Recording r where r.id = :id")
+    Optional<Long> findOwnerId(Long id);
+
     /** Lecture avec verrou de ligne : une seule transition ou modification à la fois. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Recording r where r.id = :id")
