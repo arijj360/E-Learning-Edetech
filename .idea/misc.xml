@@ -7,6 +7,10 @@
         <option value="$PROJECT_DIR$/backend/exam-content-service/pom.xml" />
         <option value="$PROJECT_DIR$/backend/record-service/pom.xml" />
         <option value="$PROJECT_DIR$/backend/certification-service/pom.xml" />
+        <option value="$PROJECT_DIR$/backend/EurekaServer/pom.xml" />
+        <option value="$PROJECT_DIR$/backend/EurekaServer/pom.xml" />
+        <option value="$PROJECT_DIR$/backend/ApiGateway/pom.xml" />
+        <option value="$PROJECT_DIR$/backend/analysis-service/pom.xml" />
       </list>
     </option>
   </component>
