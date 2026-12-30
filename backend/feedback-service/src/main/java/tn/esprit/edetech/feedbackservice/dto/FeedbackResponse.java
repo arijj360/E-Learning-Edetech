@@ -1,6 +1,5 @@
 package tn.esprit.edetech.feedbackservice.dto;
 
-import tn.esprit.edetech.feedbackservice.dto.analysis.AnalysisDto;
 import tn.esprit.edetech.feedbackservice.entities.Feedback;
 import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
 
@@ -8,8 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Représentation DTO complète d'un feedback avec ses corrections, exercices,
- * avis du formateur et, lorsque disponible, les données d'analyse issues d'analysis-service.
+ * Représentation DTO complète d'un feedback avec ses corrections, exercices et avis du formateur.
  */
 public record FeedbackResponse(
         Long id,
@@ -22,12 +20,11 @@ public record FeedbackResponse(
         String estimatedLevel,
         FeedbackStatus status,
         LocalDateTime createdAt,
-        AnalysisDto analysis,
         List<CorrectionResponse> corrections,
         List<ExerciseResponse> exercises,
         List<TrainerReviewResponse> trainerReviews
 ) {
-    public static FeedbackResponse fromEntity(Feedback f, AnalysisDto analysis) {
+    public static FeedbackResponse fromEntity(Feedback f) {
         return new FeedbackResponse(
                 f.getId(),
                 f.getRecordingId(),
@@ -39,14 +36,9 @@ public record FeedbackResponse(
                 f.getEstimatedLevel(),
                 f.getStatus(),
                 f.getCreatedAt(),
-                analysis,
                 f.getCorrections().stream().map(CorrectionResponse::fromEntity).toList(),
                 f.getExercises().stream().map(ExerciseResponse::fromEntity).toList(),
                 f.getTrainerReviews().stream().map(TrainerReviewResponse::fromEntity).toList()
         );
-    }
-
-    public static FeedbackResponse fromEntity(Feedback f) {
-        return fromEntity(f, null);
     }
 }

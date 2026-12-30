@@ -1,0 +1,35 @@
+name: Feedback Service CI
+
+on:
+  push:
+    branches: [ main, feedback-service ]
+    paths:
+      - 'backend/feedback-service/**'
+      - '.github/workflows/feedback-service-ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'backend/feedback-service/**'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Build and run tests (feedback-service)
+        working-directory: backend/feedback-service
+        run: mvn -B clean test package
+
+      - name: Verify Docker image build
+        working-directory: backend/feedback-service
+        run: docker build -t feedback-service:ci .

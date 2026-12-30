@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,20 +20,19 @@ import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
 import tn.esprit.edetech.feedbackservice.dto.TrainerCommentRequest;
+import tn.esprit.edetech.feedbackservice.dto.UserSummaryDto;
 import tn.esprit.edetech.feedbackservice.dto.ValidateFeedbackRequest;
-import tn.esprit.edetech.feedbackservice.dto.analysis.AnalysisDto;
 import tn.esprit.edetech.feedbackservice.services.FeedbackService;
 
 import java.util.List;
 
 /**
- * Contrôleur REST exposant le CRUD des feedbacks, la validation formateur
- * et la communication synchrone OpenFeign avec analysis-service.
+ * Contrôleur REST exposant le CRUD des feedbacks et la validation formateur.
  */
 @RestController
 @RequestMapping("/api/feedbacks")
 @RequiredArgsConstructor
-@Tag(name = "Feedback", description = "Gestion des feedbacks, révisions formateur et intégration analysis-service")
+@Tag(name = "Feedback", description = "Gestion des feedbacks et révisions formateur")
 public class FeedbackController {
 
     private final FeedbackService feedbackService;
@@ -41,19 +41,6 @@ public class FeedbackController {
     @GetMapping("/hello")
     public String hello() {
         return feedbackService.hello();
-    }
-
-    @Operation(summary = "Tester la communication OpenFeign avec analysis-service")
-    @ApiResponse(responseCode = "200", description = "Réponse reçue depuis analysis-service (ou fallback)")
-    @GetMapping("/analysis/hello")
-    public ResponseEntity<String> checkAnalysisService() {
-        return ResponseEntity.ok(feedbackService.checkAnalysisServiceHealth());
-    }
-
-    @Operation(summary = "Récupérer les analyses d'un apprenant depuis analysis-service via OpenFeign")
-    @GetMapping("/analysis/user/{userId}")
-    public ResponseEntity<List<AnalysisDto>> getAnalysesFromAnalysisService(@PathVariable Long userId) {
-        return ResponseEntity.ok(feedbackService.getAnalysesByUserIdFromAnalysisService(userId));
     }
 
     @Operation(summary = "Lister tous les feedbacks")
@@ -70,7 +57,7 @@ public class FeedbackController {
         return ResponseEntity.ok(feedbackService.getFeedbackById(id));
     }
 
-    @Operation(summary = "Feedback d'un enregistrement (enrichi via OpenFeign avec analysis-service)")
+    @Operation(summary = "Feedback d'un enregistrement")
     @ApiResponse(responseCode = "200", description = "Feedback trouvé")
     @ApiResponse(responseCode = "404", description = "Feedback introuvable pour cet enregistrement")
     @GetMapping("/{recordingId}")
@@ -84,21 +71,19 @@ public class FeedbackController {
         return ResponseEntity.ok(feedbackService.getFeedbacksByUserId(userId));
     }
 
+    @Operation(summary = "Consulter le profil de l'apprenant depuis user-progress-service via OpenFeign")
+    @ApiResponse(responseCode = "200", description = "Profil apprenant récupéré")
+    @ApiResponse(responseCode = "503", description = "user-progress-service indisponible")
+    @GetMapping("/user/{userId}/profile")
+    public ResponseEntity<UserSummaryDto> getLearnerProfile(@PathVariable Long userId) {
+        return ResponseEntity.ok(feedbackService.getLearnerProfile(userId));
+    }
+
     @Operation(summary = "Créer un nouveau feedback (avec corrections et exercices)")
     @ApiResponse(responseCode = "201", description = "Feedback créé")
     @PostMapping
     public ResponseEntity<FeedbackResponse> createFeedback(@Valid @RequestBody FeedbackRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(feedbackService.createFeedback(request));
-    }
-
-    @Operation(summary = "Générer automatiquement un feedback à partir d'analysis-service (OpenFeign)")
-    @ApiResponse(responseCode = "201", description = "Feedback généré et sauvegardé")
-    @PostMapping("/generate/{recordingId}")
-    public ResponseEntity<FeedbackResponse> generateFeedbackFromAnalysis(
-            @PathVariable Long recordingId,
-            @RequestParam(required = false) Long userId) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(feedbackService.generateFeedbackFromAnalysis(recordingId, userId));
     }
 
     @Operation(summary = "Mettre à jour un feedback existant")
@@ -110,13 +95,23 @@ public class FeedbackController {
     }
 
     @Operation(summary = "Supprimer un feedback")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteFeedback(@PathVariable Long id) {
         feedbackService.deleteFeedback(id);
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Supprimer tous les feedbacks d'un utilisateur")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
+    @DeleteMapping("/user/{userId}")
+    public ResponseEntity<Void> deleteFeedbacksByUserId(@PathVariable Long userId) {
+        feedbackService.deleteFeedbacksByUserId(userId);
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "Valider ou ajuster l'évaluation (formateur)")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
     @PutMapping("/{id}/validate")
     public ResponseEntity<FeedbackResponse> validateFeedback(
             @PathVariable Long id,
@@ -124,8 +119,9 @@ public class FeedbackController {
         return ResponseEntity.ok(feedbackService.validateFeedback(id, request));
     }
 
-    @Operation(summary = "Ajouter un commentaire du formateur")
-    @PostMapping("/{id}/comments")
+    @Operation(summary = "Ajouter un commentaire / avis du formateur")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
+    @PostMapping({"/{id}/comments", "/{id}/reviews"})
     public ResponseEntity<FeedbackResponse> addTrainerComment(
             @PathVariable Long id,
             @Valid @RequestBody TrainerCommentRequest request) {
