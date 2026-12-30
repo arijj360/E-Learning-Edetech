@@ -1,0 +1,17 @@
+include:
+  - ../certification-service/docker-compose.yml
+
+services:
+  eureka-server:
+    build: ../EurekaServer
+    ports:
+      - "8761:8761"
+
+  api-gateway:
+    build: ../ApiGateway
+    ports:
+      - "8089:8089"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server

@@ -1,6 +1,7 @@
 package esprit.tn.certificationservice.entities;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -12,6 +13,7 @@ public class AttestationCriterionScore {
 
     private String criterion;
     private Double score;
+
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "attestation_id")
