@@ -3,6 +3,7 @@ package tn.esprit.spring.examcontentservice.service.impl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.spring.examcontentservice.dto.GridDTO;
 import tn.esprit.spring.examcontentservice.dto.GridRequest;
 import tn.esprit.spring.examcontentservice.dto.GridResponse;
 import tn.esprit.spring.examcontentservice.entity.CEFRLevel;
@@ -43,6 +44,17 @@ public class GridServiceImpl implements GridService {
     @Transactional(readOnly = true)
     public GridResponse findById(Long id) {
         return GridResponse.from(get(id));
+    }
+
+    /** S'il existe plusieurs grilles pour ce niveau et cette langue, la plus ancienne est renvoyee. */
+    @Override
+    @Transactional(readOnly = true)
+    public GridDTO findByLevelAndLanguage(CEFRLevel level, String language) {
+        return gridRepository.search(level, language.trim()).stream()
+                .findFirst()
+                .map(GridDTO::from)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucune grille pour le niveau " + level + " et la langue " + language));
     }
 
     @Override

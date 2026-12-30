@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.spring.examcontentservice.dto.GridDTO;
 import tn.esprit.spring.examcontentservice.dto.GridRequest;
 import tn.esprit.spring.examcontentservice.dto.GridResponse;
 import tn.esprit.spring.examcontentservice.entity.CEFRLevel;
@@ -39,6 +40,13 @@ public class GridController {
     @Operation(summary = "Consulter une grille avec ses criteres et descripteurs")
     public GridResponse findById(@PathVariable Long id) {
         return gridService.findById(id);
+    }
+
+    /** La regex (lettre + chiffre, ex. B2) et le parametre "lang" evitent le conflit avec GET /{id}. */
+    @GetMapping(value = "/{level:[A-Za-z][0-9]}", params = "lang")
+    @Operation(summary = "Grille d'un niveau en DTO (appele par simulation-service via Feign)")
+    public GridDTO findByLevel(@PathVariable CEFRLevel level, @RequestParam String lang) {
+        return gridService.findByLevelAndLanguage(level, lang);
     }
 
     @PutMapping("/{id}")

@@ -1,0 +1,64 @@
+services:
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  exam-content-service:
+    build: .
+    image: chedli123/exam-content-service:v1.0
+    container_name: exam-content-service
+    restart: on-failure
+    ports:
+      - "8082:8082"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: "8082"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      EUREKA_CLIENT_ENABLED: "true"
+      # IP de Windows vue depuis WSL (peut changer au redemarrage) : ip route show default
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://172.20.208.1:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: localhost
+
+# ---------------------------------------------------------------------------
+# PREPARATION KEYCLOAK EN DOCKER (rien n'est actif)
+#
+# 1) Ajouter ce service sous "services:" :
+#
+#  keycloak:
+#    image: quay.io/keycloak/keycloak:26.3.1
+#    container_name: keycloak-edetech
+#    command: start-dev --http-port=8099 --import-realm
+#    ports:
+#      - "8099:8099"
+#    environment:
+#      KC_HOSTNAME: http://localhost:8099        # fixe l'issuer ecrit dans les tokens
+#      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+#    volumes:
+#      # le fichier est dans backend/keycloak, donc un niveau au-dessus de ce dossier
+#      - ../keycloak/edetech-realm.json:/opt/keycloak/data/import/edetech-realm.json:ro
+#
+# 2) Ajouter dans "environment:" de exam-content-service :
+#
+#      SPRING_PROFILES_ACTIVE: keycloak
+#      # Doit etre IDENTIQUE au champ "iss" des tokens :
+#      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8099/realms/edetech
+#      # Dans un conteneur, localhost n'est pas Keycloak : les cles sont lues via le reseau Docker
+#      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8099/realms/edetech/protocol/openid-connect/certs
+#
+# 3) La gateway doit utiliser le meme issuer :
+#      KEYCLOAK_ISSUER_URI=http://localhost:8099/realms/edetech
+# ---------------------------------------------------------------------------
