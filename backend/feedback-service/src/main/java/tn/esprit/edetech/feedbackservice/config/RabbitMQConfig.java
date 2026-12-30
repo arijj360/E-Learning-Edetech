@@ -2,7 +2,6 @@ package tn.esprit.edetech.feedbackservice.config;
 
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
-import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
@@ -15,18 +14,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Configuration RabbitMQ pour les échanges asynchrones :
- * - oral-platform.events (+ DLX oral-platform.dlx) : AnalysisCompleted / FeedbackValidated
- * - edetech.events : FeedbackCreated / UserDeleted (interopérabilité avec user-progress-service)
+ * Configuration RabbitMQ pour les échanges asynchrones avec user-progress-service
+ * et les événements de validation du microservice feedback.
  */
 @Configuration
 public class RabbitMQConfig {
 
     public static final String ORAL_PLATFORM_EXCHANGE = "oral-platform.events";
-    public static final String ORAL_PLATFORM_DLX = "oral-platform.dlx";
-    public static final String ANALYSIS_COMPLETED_QUEUE = "feedback.analysis-completed";
-    public static final String ANALYSIS_COMPLETED_DLQ = "feedback.analysis-completed.dlq";
-    public static final String ANALYSIS_COMPLETED_ROUTING_KEY = "analysis.completed";
     public static final String FEEDBACK_VALIDATED_ROUTING_KEY = "feedback.validated";
 
     public static final String EDETECH_EXCHANGE = "edetech.events";
@@ -37,42 +31,6 @@ public class RabbitMQConfig {
     @Bean
     public TopicExchange oralPlatformExchange() {
         return new TopicExchange(ORAL_PLATFORM_EXCHANGE, true, false);
-    }
-
-    @Bean
-    public DirectExchange oralPlatformDlx() {
-        return new DirectExchange(ORAL_PLATFORM_DLX, true, false);
-    }
-
-    @Bean
-    public Queue analysisCompletedQueue() {
-        return QueueBuilder.durable(ANALYSIS_COMPLETED_QUEUE)
-                .withArgument("x-dead-letter-exchange", ORAL_PLATFORM_DLX)
-                .withArgument("x-dead-letter-routing-key", ANALYSIS_COMPLETED_DLQ)
-                .build();
-    }
-
-    @Bean
-    public Queue analysisCompletedDlq() {
-        return QueueBuilder.durable(ANALYSIS_COMPLETED_DLQ).build();
-    }
-
-    @Bean
-    public Binding analysisCompletedBinding(
-            @Qualifier("analysisCompletedQueue") Queue analysisCompletedQueue,
-            @Qualifier("oralPlatformExchange") TopicExchange oralPlatformExchange) {
-        return BindingBuilder.bind(analysisCompletedQueue)
-                .to(oralPlatformExchange)
-                .with(ANALYSIS_COMPLETED_ROUTING_KEY);
-    }
-
-    @Bean
-    public Binding analysisCompletedDlqBinding(
-            @Qualifier("analysisCompletedDlq") Queue analysisCompletedDlq,
-            @Qualifier("oralPlatformDlx") DirectExchange oralPlatformDlx) {
-        return BindingBuilder.bind(analysisCompletedDlq)
-                .to(oralPlatformDlx)
-                .with(ANALYSIS_COMPLETED_DLQ);
     }
 
     @Bean

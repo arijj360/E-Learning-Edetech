@@ -80,7 +80,7 @@ class SecurityAndControllerTest {
         FeedbackResponse response = new FeedbackResponse(
                 1L, 10L, 5L, "Synthèse", 15.0, 14.0, 16.0, "C1",
                 FeedbackStatus.VALIDATED, LocalDateTime.now(),
-                null, List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of());
         when(feedbackService.validateFeedback(eq(1L), any())).thenReturn(response);
 
         mockMvc.perform(put("/api/feedbacks/1/validate")

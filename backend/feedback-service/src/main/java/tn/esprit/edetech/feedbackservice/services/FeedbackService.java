@@ -4,20 +4,15 @@ import tn.esprit.edetech.feedbackservice.dto.FeedbackRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
 import tn.esprit.edetech.feedbackservice.dto.TrainerCommentRequest;
 import tn.esprit.edetech.feedbackservice.dto.ValidateFeedbackRequest;
-import tn.esprit.edetech.feedbackservice.dto.analysis.AnalysisDto;
 
 import java.util.List;
 
 /**
- * Service métier de gestion des feedbacks pédagogiques et d'intégration avec analysis-service.
+ * Service métier de gestion des feedbacks pédagogiques.
  */
 public interface FeedbackService {
 
     String hello();
-
-    String checkAnalysisServiceHealth();
-
-    List<AnalysisDto> getAnalysesByUserIdFromAnalysisService(Long userId);
 
     List<FeedbackResponse> getAllFeedbacks();
 
@@ -28,8 +23,6 @@ public interface FeedbackService {
     List<FeedbackResponse> getFeedbacksByUserId(Long userId);
 
     FeedbackResponse createFeedback(FeedbackRequest request);
-
-    FeedbackResponse generateFeedbackFromAnalysis(Long recordingId, Long userId);
 
     FeedbackResponse updateFeedback(Long id, FeedbackRequest request);
 

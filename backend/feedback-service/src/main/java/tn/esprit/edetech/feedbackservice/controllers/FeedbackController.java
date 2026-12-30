@@ -21,19 +21,17 @@ import tn.esprit.edetech.feedbackservice.dto.FeedbackRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
 import tn.esprit.edetech.feedbackservice.dto.TrainerCommentRequest;
 import tn.esprit.edetech.feedbackservice.dto.ValidateFeedbackRequest;
-import tn.esprit.edetech.feedbackservice.dto.analysis.AnalysisDto;
 import tn.esprit.edetech.feedbackservice.services.FeedbackService;
 
 import java.util.List;
 
 /**
- * Contrôleur REST exposant le CRUD des feedbacks, la validation formateur
- * et la communication synchrone OpenFeign avec analysis-service.
+ * Contrôleur REST exposant le CRUD des feedbacks et la validation formateur.
  */
 @RestController
 @RequestMapping("/api/feedbacks")
 @RequiredArgsConstructor
-@Tag(name = "Feedback", description = "Gestion des feedbacks, révisions formateur et intégration analysis-service")
+@Tag(name = "Feedback", description = "Gestion des feedbacks et révisions formateur")
 public class FeedbackController {
 
     private final FeedbackService feedbackService;
@@ -42,19 +40,6 @@ public class FeedbackController {
     @GetMapping("/hello")
     public String hello() {
         return feedbackService.hello();
-    }
-
-    @Operation(summary = "Tester la communication OpenFeign avec analysis-service")
-    @ApiResponse(responseCode = "200", description = "Réponse reçue depuis analysis-service (ou fallback)")
-    @GetMapping("/analysis/hello")
-    public ResponseEntity<String> checkAnalysisService() {
-        return ResponseEntity.ok(feedbackService.checkAnalysisServiceHealth());
-    }
-
-    @Operation(summary = "Récupérer les analyses d'un apprenant depuis analysis-service via OpenFeign")
-    @GetMapping("/analysis/user/{userId}")
-    public ResponseEntity<List<AnalysisDto>> getAnalysesFromAnalysisService(@PathVariable Long userId) {
-        return ResponseEntity.ok(feedbackService.getAnalysesByUserIdFromAnalysisService(userId));
     }
 
     @Operation(summary = "Lister tous les feedbacks")
@@ -71,7 +56,7 @@ public class FeedbackController {
         return ResponseEntity.ok(feedbackService.getFeedbackById(id));
     }
 
-    @Operation(summary = "Feedback d'un enregistrement (enrichi via OpenFeign avec analysis-service)")
+    @Operation(summary = "Feedback d'un enregistrement")
     @ApiResponse(responseCode = "200", description = "Feedback trouvé")
     @ApiResponse(responseCode = "404", description = "Feedback introuvable pour cet enregistrement")
     @GetMapping("/{recordingId}")
@@ -90,16 +75,6 @@ public class FeedbackController {
     @PostMapping
     public ResponseEntity<FeedbackResponse> createFeedback(@Valid @RequestBody FeedbackRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(feedbackService.createFeedback(request));
-    }
-
-    @Operation(summary = "Générer automatiquement un feedback à partir d'analysis-service (OpenFeign)")
-    @ApiResponse(responseCode = "201", description = "Feedback généré et sauvegardé")
-    @PostMapping("/generate/{recordingId}")
-    public ResponseEntity<FeedbackResponse> generateFeedbackFromAnalysis(
-            @PathVariable Long recordingId,
-            @RequestParam(required = false) Long userId) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(feedbackService.generateFeedbackFromAnalysis(recordingId, userId));
     }
 
     @Operation(summary = "Mettre à jour un feedback existant")

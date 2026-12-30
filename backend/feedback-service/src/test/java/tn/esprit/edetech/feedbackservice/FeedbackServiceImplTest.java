@@ -5,30 +5,22 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import tn.esprit.edetech.feedbackservice.clients.AnalysisClient;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
 import tn.esprit.edetech.feedbackservice.dto.ValidateFeedbackRequest;
-import tn.esprit.edetech.feedbackservice.dto.analysis.AnalysisDto;
-import tn.esprit.edetech.feedbackservice.dto.analysis.CriterionScoreDto;
-import tn.esprit.edetech.feedbackservice.dto.analysis.PauseDto;
-import tn.esprit.edetech.feedbackservice.dto.analysis.WordResultDto;
 import tn.esprit.edetech.feedbackservice.entities.Feedback;
 import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
-import tn.esprit.edetech.feedbackservice.exceptions.ServiceUnavailableException;
+import tn.esprit.edetech.feedbackservice.exceptions.ResourceNotFoundException;
 import tn.esprit.edetech.feedbackservice.messaging.FeedbackEventPublisher;
 import tn.esprit.edetech.feedbackservice.repositories.FeedbackRepository;
 import tn.esprit.edetech.feedbackservice.servicesImpl.FeedbackServiceImpl;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,70 +31,38 @@ class FeedbackServiceImplTest {
     private FeedbackRepository feedbackRepository;
 
     @Mock
-    private AnalysisClient analysisClient;
-
-    @Mock
     private FeedbackEventPublisher feedbackEventPublisher;
 
     @InjectMocks
     private FeedbackServiceImpl feedbackService;
 
     @Test
-    void checkAnalysisServiceHealth_delegatesToFeignClient() {
-        when(analysisClient.hello()).thenReturn("hello service analysis");
-
-        String result = feedbackService.checkAnalysisServiceHealth();
-
-        assertEquals("hello service analysis", result);
-        verify(analysisClient).hello();
+    void hello_returnsServiceGreeting() {
+        assertEquals("hello service feedback", feedbackService.hello());
     }
 
     @Test
-    void generateFeedbackFromAnalysis_createsCorrectionsAndExercisesFromAnalysisDto() {
-        AnalysisDto analysis = AnalysisDto.builder()
-                .id("an-1")
-                .recordingId(10L)
-                .userId(5L)
-                .date(LocalDateTime.now())
-                .criterionScores(List.of(
-                        new CriterionScoreDto("grammaire", 15.0),
-                        new CriterionScoreDto("lexique", 14.0),
-                        new CriterionScoreDto("intonation", 16.0)
-                ))
-                .mots(List.of(new WordResultDto("pronunciation", 1.2, 55.0, List.of())))
-                .pauses(List.of(new PauseDto(3.0, 1200)))
-                .available(true)
-                .build();
+    void getFeedbackById_returnsDtoWhenFound() {
+        Feedback existing = new Feedback();
+        existing.setId(1L);
+        existing.setRecordingId(10L);
+        existing.setUserId(5L);
+        existing.setEstimatedLevel("B2");
+        existing.setStatus(FeedbackStatus.AUTO_GENERATED);
 
-        when(feedbackRepository.existsByRecordingId(10L)).thenReturn(false);
-        when(analysisClient.getAnalysisByRecordingId(10L)).thenReturn(analysis);
-        when(feedbackRepository.save(any(Feedback.class))).thenAnswer(inv -> {
-            Feedback f = inv.getArgument(0);
-            f.setId(1L);
-            return f;
-        });
+        when(feedbackRepository.findById(1L)).thenReturn(Optional.of(existing));
 
-        FeedbackResponse response = feedbackService.generateFeedbackFromAnalysis(10L, 5L);
+        FeedbackResponse response = feedbackService.getFeedbackById(1L);
 
         assertEquals(1L, response.id());
-        assertEquals("C1", response.estimatedLevel());
-        assertEquals(1, response.corrections().size());
-        assertEquals(1, response.exercises().size());
-        assertTrue(response.analysis().isAvailable());
-        verify(feedbackEventPublisher).publishFeedbackCreated(any(Feedback.class));
+        assertEquals("B2", response.estimatedLevel());
     }
 
     @Test
-    void generateFeedbackFromAnalysis_throwsServiceUnavailableWhenAnalysisServiceDown() {
-        AnalysisDto fallback = AnalysisDto.unavailable(99L, null, "service indisponible");
-        when(feedbackRepository.existsByRecordingId(99L)).thenReturn(false);
-        when(analysisClient.getAnalysisByRecordingId(99L)).thenReturn(fallback);
+    void getFeedbackById_throwsNotFoundWhenMissing() {
+        when(feedbackRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(ServiceUnavailableException.class,
-                () -> feedbackService.generateFeedbackFromAnalysis(99L, 7L));
-
-        verify(feedbackRepository, never()).save(any(Feedback.class));
-        verify(feedbackEventPublisher, never()).publishFeedbackCreated(any(Feedback.class));
+        assertThrows(ResourceNotFoundException.class, () -> feedbackService.getFeedbackById(99L));
     }
 
     @Test
@@ -134,7 +94,7 @@ class FeedbackServiceImplTest {
     }
 
     @Test
-    void createFeedback_persistsEntityAndReturnsDto() {
+    void createFeedback_persistsEntityAndPublishesEvent() {
         FeedbackRequest request = new FeedbackRequest(
                 20L, 8L, "Synthèse", 14.0, 15.0, 13.5, "B2", List.of(), List.of());
 
@@ -148,7 +108,7 @@ class FeedbackServiceImplTest {
         FeedbackResponse response = feedbackService.createFeedback(request);
 
         assertEquals(10L, response.id());
-        assertEquals(20L, response.recordingId());
         assertEquals("B2", response.estimatedLevel());
+        verify(feedbackEventPublisher).publishFeedbackCreated(any(Feedback.class));
     }
 }

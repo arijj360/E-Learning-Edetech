@@ -9,16 +9,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import tn.esprit.edetech.feedbackservice.config.RabbitMQConfig;
-import tn.esprit.edetech.feedbackservice.dto.analysis.AnalysisCompletedEvent;
 import tn.esprit.edetech.feedbackservice.entities.Feedback;
 import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
-import tn.esprit.edetech.feedbackservice.messaging.AnalysisEventConsumer;
 import tn.esprit.edetech.feedbackservice.messaging.FeedbackCreatedEvent;
 import tn.esprit.edetech.feedbackservice.messaging.FeedbackEventPublisher;
 import tn.esprit.edetech.feedbackservice.messaging.FeedbackValidatedEvent;
 import tn.esprit.edetech.feedbackservice.messaging.UserDeletedEvent;
 import tn.esprit.edetech.feedbackservice.messaging.UserDeletedEventConsumer;
-import tn.esprit.edetech.feedbackservice.repositories.FeedbackRepository;
 import tn.esprit.edetech.feedbackservice.services.FeedbackService;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -26,15 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MessagingTest {
-
-    @Mock
-    private FeedbackRepository feedbackRepository;
 
     @Mock
     private FeedbackService feedbackService;
@@ -43,31 +35,10 @@ class MessagingTest {
     private RabbitTemplate rabbitTemplate;
 
     @InjectMocks
-    private AnalysisEventConsumer analysisEventConsumer;
-
-    @InjectMocks
     private UserDeletedEventConsumer userDeletedEventConsumer;
 
     @InjectMocks
     private FeedbackEventPublisher feedbackEventPublisher;
-
-    @Test
-    void analysisEventConsumer_generatesFeedbackWhenNotAlreadyPresent() {
-        when(feedbackRepository.existsByRecordingId(100L)).thenReturn(false);
-
-        analysisEventConsumer.handleAnalysisCompleted(new AnalysisCompletedEvent(1L, 100L, 5L, "COMPLETED"));
-
-        verify(feedbackService).generateFeedbackFromAnalysis(100L, 5L);
-    }
-
-    @Test
-    void analysisEventConsumer_isIdempotentWhenFeedbackAlreadyExists() {
-        when(feedbackRepository.existsByRecordingId(100L)).thenReturn(true);
-
-        analysisEventConsumer.handleAnalysisCompleted(new AnalysisCompletedEvent(1L, 100L, 5L, "COMPLETED"));
-
-        verify(feedbackService, never()).generateFeedbackFromAnalysis(any(), any());
-    }
 
     @Test
     void userDeletedEventConsumer_deletesFeedbacksByUserId() {
