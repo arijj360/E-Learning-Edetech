@@ -6,8 +6,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
@@ -41,17 +43,38 @@ public class GlobalExceptionHandler {
                 .body(new TranscriptNotReadyResponse("TRANSCRIPT_NOT_READY", ex.getStatus()));
     }
 
+    @ExceptionHandler(RecordingConflictException.class)
+    ResponseEntity<ErrorResponse> handleConflict(RecordingConflictException ex) {
+        log.debug("409 — {}", ex.getMessage());
+        return error(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage());
+    }
+
+    // ── 423 Locked ────────────────────────────────────────────────────────────
+
+    @ExceptionHandler(RecordingLockedException.class)
+    ResponseEntity<ErrorResponse> handleLocked(RecordingLockedException ex) {
+        log.debug("423 — {}", ex.getMessage());
+        return error(HttpStatus.LOCKED, "RECORDING_LOCKED", ex.getMessage());
+    }
+
     // ── 400 Bad Request ───────────────────────────────────────────────────────
 
     @ExceptionHandler({
             InvalidRecordingException.class,
             MissingServletRequestPartException.class,
             MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class,
             IllegalArgumentException.class
     })
     ResponseEntity<ErrorResponse> handleBadRequest(Exception ex) {
         log.debug("400 — {}", ex.getMessage());
         return error(HttpStatus.BAD_REQUEST, "INVALID_RECORDING", ex.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
+        log.debug("400 — {}", ex.getMessage());
+        return error(HttpStatus.BAD_REQUEST, "INVALID_BODY", "Corps JSON absent ou invalide");
     }
 
     // ── 413 Payload Too Large ─────────────────────────────────────────────────

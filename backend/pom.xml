@@ -14,7 +14,6 @@
     <modules>
         <module>EurekaServer</module>
         <module>ApiGateway</module>
-        <module>analysis-service</module>
         <module>certification-service</module>
         <module>exam-content-service</module>
         <module>feedback-service</module>

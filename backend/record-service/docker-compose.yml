@@ -1,0 +1,14 @@
+# RabbitMQ pour le developpement local.  Interface : http://localhost:15672 (guest / guest)
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: edetech-rabbitmq
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    hostname: edetech-rabbitmq
+
+volumes:
+  rabbitmq-data:

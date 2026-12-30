@@ -7,29 +7,32 @@ Microservice **Spring Boot 3.5 / Java 17** chargé de la réception, du stockage
 ## 🏗️ Architecture
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                       RecordingController                     │
-│           POST  GET  GET/transcript  GET(list)  DELETE        │
-└────────────────────────┬─────────────────────────────────────┘
-                         │ RecordingService (interface)
-                         ▼
-              ┌──────────────────────┐
-              │  RecordingServiceImpl │  ──► RecordingRepository (H2)
-              └──────────┬───────────┘
-                         │ délègue
-                         ▼
-           ┌───────────────────────────┐
-           │  TranscriptionAsyncService │  ──► SpeechToTextClient (stub)
-           └───────────────────────────┘       └─► RecordingEventPublisher (log)
+RecordingController
+   └─► RecordingServiceImpl          contrôles : format, taille, durée, doublon, tentatives, verrou
+          ├─► RecordingLifecycleService   seul endroit où le statut change (+ historique)
+          └─► TranscriptionAsyncService   en arrière-plan
+                 ├─► VoskSpeechToTextClient
+                 └─► TranscribedEventDispatcher ─► RabbitMQ ─► analysis-service
 ```
 
 ### Cycle de vie d'un enregistrement
 
 ```
-UPLOADED ──► PROCESSING ──► TRANSCRIBED
-                   │
-                   └──► FAILED
+UPLOADED ─► VALIDATED ─► PROCESSING ─► TRANSCRIBED ─► ANALYZED
+                             │   ▲
+                             ▼   │ retry
+                            FAILED
 ```
+
+Toute autre transition est refusée (409). Un fichier refusé au contrôle n'est pas conservé.
+
+### Règles par mode (modifiables dans `application.yml`, `recording.rules`)
+
+| Mode | Durée | Tentatives | Verrouillé |
+|------|-------|------------|------------|
+| `TRAINING` | 1 à 300 s | illimitées | non |
+| `SIMULATION` | 5 à 180 s | illimitées | non |
+| `EXAM` | 30 à 120 s | 2 par utilisateur et par `sessionId` | oui |
 
 ---
 
@@ -37,6 +40,8 @@ UPLOADED ──► PROCESSING ──► TRANSCRIBED
 
 ```powershell
 cd E-Learning-Edetech/backend/record-service
+powershell -ExecutionPolicy Bypass -File scripts/download-models.ps1   # une seule fois
+docker compose up -d                                                  # RabbitMQ
 ./mvnw.cmd spring-boot:run
 ```
 
@@ -47,6 +52,7 @@ Le service écoute sur **`http://localhost:8037`**.
 | `http://localhost:8037/swagger-ui/index.html` | Documentation interactive (Swagger UI) |
 | `http://localhost:8037/h2-console` | Console H2 (dev uniquement) |
 | `http://localhost:8037/actuator/health` | Health check |
+| `http://localhost:15672` | Interface RabbitMQ (guest / guest) |
 
 ---
 
@@ -58,10 +64,15 @@ Le service écoute sur **`http://localhost:8037`**.
 | `GET` | `/api/recordings/{id}` | Métadonnées d'un enregistrement | `200 OK` |
 | `GET` | `/api/recordings/{id}/transcript` | Transcription (409 si pas prête) | `200 OK` |
 | `GET` | `/api/recordings?userId=42` | Liste paginée (page, size, sort) | `200 OK` |
+| `GET` | `/api/recordings/rules` | Règles de chaque mode | `200 OK` |
+| `GET` | `/api/recordings/{id}/history` | Historique des statuts | `200 OK` |
+| `POST` | `/api/recordings/{id}/retry` | Relancer une transcription `FAILED` | `202 Accepted` |
+| `POST` | `/api/recordings/{id}/analyzed` | Fin d'analyse, appelé par analysis-service | `200 OK` |
+| `PATCH` | `/api/recordings/{id}` | Modifier `fileName` et/ou `language` (JSON) | `200 OK` |
 | `DELETE` | `/api/recordings/{id}` | Suppression RGPD | `204 No Content` |
 
 ### Formats audio acceptés
-`.wav` · `.mp3` · `.ogg` — maximum **10 Mo**
+`.wav` · `.mp3` · `.ogg` — maximum **10 Mo** (OGG : codec Vorbis seulement, pas Opus)
 
 ### Langues supportées
 `FR` (Français) · `EN` (Anglais)
@@ -75,8 +86,12 @@ Le service écoute sur **`http://localhost:8037`**.
 | `server.port` | `8037` | Port HTTP |
 | `recording.storage.path` | `./data/recordings` | Répertoire de stockage des fichiers audio |
 | `recording.transcription.stub-delay-ms` | `2000` | Délai simulé (ms) du stub STT |
+| `TRANSCRIPTION_ENGINE` | `vosk` | `vosk` ou `stub` (texte fictif) |
+| `VOSK_MODELS_PATH` | `./models` | Dossier des modèles Vosk |
+| `EVENTS_PUBLISHER` | `rabbit` | `rabbit` ou `log` (sans broker) |
+| `RABBITMQ_HOST`, `RABBITMQ_PORT` | `localhost`, `5672` | Adresse de RabbitMQ |
 | `EUREKA_SERVER_URL` | `http://localhost:8761/eureka/` | URL du serveur Eureka |
-| `EUREKA_REGISTER` | `false` | Activer l'inscription Eureka |
+| `EUREKA_REGISTER`, `EUREKA_FETCH` | `true` | Activer l'inscription Eureka |
 | `RECORDING_STORAGE_PATH` | `./data/recordings` | Variable d'environnement pour le chemin de stockage |
 
 ---
@@ -87,26 +102,40 @@ Le service écoute sur **`http://localhost:8037`**.
 ./mvnw.cmd test
 ```
 
-La suite de tests comprend :
-- **`RecordingServiceImplTest`** — 12 tests unitaires (upload, get, transcript, list, delete)
-- **`RecordingControllerTest`** — 10 tests Web MVC (codes HTTP, body JSON, erreurs)
-- **`StubSpeechToTextClientTest`** — 3 tests unitaires du client STT stub
+La suite couvre les règles unitaires, la couche HTTP et les scénarios complets
+(`RecordingFlowTest`). Elle n'a besoin ni de Vosk ni de RabbitMQ.
+
+Le dossier `samples/` contient des audios parlés (voix de synthèse) pour essayer l'API dans Swagger.
 
 ---
 
-## 🔌 Intégrations stubées (à remplacer en production)
+## 🔌 Événement RecordingTranscribed
 
-| Interface | Stub actuel | Remplacement prévu |
-|-----------|-------------|-------------------|
-| `SpeechToTextClient` | `StubSpeechToTextClient` (délai simulé + texte fictif) | Whisper / Vosk via `RestClient` |
-| `RecordingEventPublisher` | `LoggingRecordingEventPublisher` (log SLF4J) | RabbitMQ / Kafka |
+Exchange `edetech.events` (topic), clé `recording.transcribed`, file durable `analysis.recording-transcribed`.
+
+```json
+{ "recordingId": 1, "userId": 42, "transcriptId": 1, "sessionId": null, "mode": "TRAINING",
+  "language": "FR", "durationSeconds": 5, "text": "bonjour ...", "confidence": 0.97,
+  "timestamp": "2026-12-18T16:50:17" }
+```
+
+Si RabbitMQ est arrêté, l'événement est renvoyé toutes les 15 s. Il peut arriver deux fois :
+le consommateur doit ignorer un `recordingId` déjà traité.
+
+Côté analysis-service (avec `spring-boot-starter-amqp` et un bean `Jackson2JsonMessageConverter`) :
+
+```java
+@RabbitListener(queues = "analysis.recording-transcribed")
+void onTranscribed(RecordingTranscribedEvent event) {
+    // analyser event.text(), puis appeler POST /api/recordings/{recordingId}/analyzed
+}
+```
 
 ---
 
 ## 🚫 Hors périmètre (session actuelle)
 
 - ❌ Authentification Keycloak/JWT (session 8)
-- ❌ Broker de messages réel (session 7)
 - ❌ Conteneurisation Docker (session 9)
 - ❌ Appels synchrones vers d'autres microservices
 

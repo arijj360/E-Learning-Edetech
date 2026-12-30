@@ -3,9 +3,8 @@ package com.edetech.recordservice.service;
 /**
  * Port (interface hexagonale) vers un moteur Speech-to-Text.
  *
- * <p>En développement : {@link StubSpeechToTextClient} (réponse simulée).<br>
- * En production : à remplacer par une implémentation HTTP vers Whisper, Vosk,
- * Google Speech-to-Text, etc.</p>
+ * <p>Par défaut : {@link VoskSpeechToTextClient}. Pour les tests :
+ * {@link StubSpeechToTextClient} (réponse simulée).</p>
  */
 public interface SpeechToTextClient {
 

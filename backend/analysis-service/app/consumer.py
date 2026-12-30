@@ -1,42 +1,62 @@
 import json
 import logging
+import uuid
 
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
 
+from app import pipeline
 from app.config import settings
 
 logger = logging.getLogger("analysis.consumer")
 
 
-async def handle_simulation_finished(message: AbstractIncomingMessage) -> None:
-    # Ack automatique si tout se passe bien ; rejet sans remise en file en cas d'erreur
-    async with message.process(requeue=False):
-        payload = json.loads(message.body)
-        print("===========================", flush=True)
-        print(" EVENT SimulationFinished ", flush=True)
-        print("===========================", flush=True)
-        print(f"routing key : {message.routing_key}", flush=True)
-        print(f"payload     : {payload}", flush=True)
-        print("===========================", flush=True)
-
-
 async def start_consumer() -> AbstractRobustConnection:
     connection = await aio_pika.connect_robust(settings.rabbitmq_url)
     channel = await connection.channel()
-    await channel.set_qos(prefetch_count=10)
+    await channel.set_qos(prefetch_count=1)
 
     exchange = await channel.declare_exchange(
         settings.rabbitmq_exchange, aio_pika.ExchangeType.TOPIC, durable=True
     )
     queue = await channel.declare_queue(settings.rabbitmq_queue, durable=True)
     await queue.bind(exchange, routing_key=settings.rabbitmq_routing_key)
-    await queue.consume(handle_simulation_finished)
+    # Les messages en echec sont gardes ici au lieu d'etre perdus
+    failed = await channel.declare_queue(f"{settings.rabbitmq_queue}.failed", durable=True)
 
-    logger.info(
-        "Listening on %s (exchange=%s, key=%s)",
-        settings.rabbitmq_queue,
-        settings.rabbitmq_exchange,
-        settings.rabbitmq_routing_key,
-    )
+    async def handle(message: AbstractIncomingMessage) -> None:
+        async with message.process(requeue=True):
+            try:
+                event = json.loads(message.body)
+                logger.info("SimulationFinished recu : %s", event)
+                for analysis in await pipeline.analyze(event):
+                    completed = {
+                        "eventId": str(uuid.uuid4()),
+                        "analysisId": analysis.id,
+                        "simulationId": analysis.simulationId,
+                        "recordingId": analysis.recordingId,
+                        "userId": analysis.userId,
+                        "level": event.get("level"),
+                        "language": event.get("language"),
+                        "criterionScores": [c.model_dump() for c in analysis.criterionScores],
+                    }
+                    await exchange.publish(
+                        aio_pika.Message(
+                            json.dumps(completed).encode(),
+                            content_type="application/json",
+                            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                        ),
+                        routing_key=settings.rabbitmq_completed_key,
+                    )
+                    await pipeline.mark_analyzed(analysis.recordingId)
+                    logger.info("AnalysisCompleted publie : %s", completed)
+            except Exception:
+                logger.exception("Analyse impossible, message deplace dans %s", failed.name)
+                await channel.default_exchange.publish(
+                    aio_pika.Message(message.body, delivery_mode=aio_pika.DeliveryMode.PERSISTENT),
+                    routing_key=failed.name,
+                )
+
+    await queue.consume(handle)
+    logger.info("Listening on %s (exchange=%s)", queue.name, settings.rabbitmq_exchange)
     return connection

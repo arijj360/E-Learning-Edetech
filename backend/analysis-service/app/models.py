@@ -29,8 +29,12 @@ class WordResult(BaseModel):
 
 
 class AnalysisCreate(BaseModel):
+    # accepte les anciens userId numeriques deja en base
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
     recordingId: int
-    userId: int
+    simulationId: int | None = None
+    userId: str
     date: datetime | None = None
     criterionScores: list[CriterionScore] = Field(default_factory=list)
     mots: list[WordResult] = Field(default_factory=list)

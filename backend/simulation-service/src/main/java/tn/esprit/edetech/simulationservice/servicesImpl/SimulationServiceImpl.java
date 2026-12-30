@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.edetech.simulationservice.dto.*;
 import tn.esprit.edetech.simulationservice.entities.*;
+import tn.esprit.edetech.simulationservice.events.SimulationEventPublisher;
 import tn.esprit.edetech.simulationservice.feignclients.ExamContentClient;
 import tn.esprit.edetech.simulationservice.feignclients.RecordingClient;
 import tn.esprit.edetech.simulationservice.feignclients.UserProgressClient;
@@ -16,6 +17,8 @@ import tn.esprit.edetech.simulationservice.services.SimulationService;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 @Service
@@ -26,167 +29,470 @@ public class SimulationServiceImpl implements SimulationService {
 
     private final SimulationSessionRepository sessionRepository;
     private final SimulationTurnRepository turnRepository;
+
     private final UserProgressClient userProgressClient;
     private final ExamContentClient examContentClient;
     private final RecordingClient recordingClient;
 
+    private final SimulationEventPublisher eventPublisher;
+
+    // =====================================================
+    // CREATION D'UNE SIMULATION
+    // =====================================================
+
     @Override
     public SimulationResponse create(CreateSimulationRequest request) {
-        if (request == null || request.userId() == null || request.userId().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId obligatoire");
+
+        if (request == null
+                || request.userId() == null
+                || request.userId().isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "userId obligatoire"
+            );
         }
 
-        UserDto user = call(() -> userProgressClient.getUser(request.userId()),
+        String userId = request.userId().trim();
+        UserDto user = call(() -> userProgressClient.getUser(userId),
                 "Utilisateur introuvable");
+        if (user == null || user.userId() == null || user.userId().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Identifiant absent de la réponse User Progress");
+        }
 
+        String language = firstValue(request.language(), user.language(), "en")
+                .toLowerCase(Locale.ROOT);
         TopicDto topic;
         if (request.topicId() != null) {
             topic = call(() -> examContentClient.getTopic(request.topicId()),
                     "Sujet introuvable");
         } else {
-            String level = request.level() != null ? request.level() : "B1";
-            topic = call(() -> examContentClient.getRandomTopic(level, user.language()),
+            String level = firstValue(request.level(), user.targetLevel(), "B1")
+                    .toUpperCase(Locale.ROOT);
+            if (parseLevel(level) == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Niveau CECRL invalide");
+            }
+            topic = call(() -> examContentClient.getRandomTopic(level, language),
                     "Aucun sujet disponible");
         }
 
+        if (topic == null || topic.id() == null || parseLevel(topic.level()) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Sujet ou niveau invalide reçu de Exam Content");
+        }
         SimulationSession session = new SimulationSession();
-        session.setUserKeycloakId(request.userId());
+        session.setUserKeycloakId(userId);
         session.setTopicId(topic.id());
         session.setTopicTitle(topic.title());
         session.setTopicPrompt(topic.prompt());
         session.setLevel(parseLevel(topic.level()));
-        session.setLanguage(topic.language() != null ? topic.language() : user.language());
+        session.setLanguage(firstValue(topic.language(), language, "en")
+                .toLowerCase(Locale.ROOT));
+
         session.setFormat(parseFormat(topic.format()));
-        session.setStatus(SimulationStatus.PREPARING); // CREATED -> PREPARING
-        session.setPrepEndsAt(LocalDateTime.now().plusMinutes(PREP_MINUTES));
+        session.setStatus(SimulationStatus.PREPARING);
+
+        session.setPrepEndsAt(
+                LocalDateTime.now().plusMinutes(PREP_MINUTES)
+        );
+
         return toResponse(sessionRepository.save(session));
     }
 
+    // =====================================================
+    // CONSULTER UNE SIMULATION
+    // =====================================================
+
     @Override
     public SimulationResponse getById(Long id) {
+
         return toResponse(findOrThrow(id));
     }
 
+    // =====================================================
+    // CONSULTER LES SIMULATIONS D'UN UTILISATEUR
+    // =====================================================
+
     @Override
     public List<SimulationResponse> getByUser(String userId) {
-        return sessionRepository.findByUserKeycloakId(userId).stream()
-                .map(this::toResponse).toList();
+
+        return sessionRepository
+                .findByUserKeycloakId(userId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
     }
 
+    // =====================================================
+    // SOUMETTRE UNE REPONSE AUDIO
+    // =====================================================
+
     @Override
-    public TurnResponse submitAnswer(Long id, SubmitAnswerRequest request) {
+    public TurnResponse submitAnswer(
+            Long id,
+            SubmitAnswerRequest request
+    ) {
+
         SimulationSession session = findOrThrow(id);
 
-        if (session.getStatus() != SimulationStatus.PREPARING
-                && session.getStatus() != SimulationStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "La session n'accepte pas de réponse (statut " + session.getStatus() + ")");
+        // Vérification du statut de la simulation
+        requireStatus(
+                session,
+                SimulationStatus.PREPARING,
+                SimulationStatus.IN_PROGRESS
+        );
+
+        // Vérification de l'identifiant audio
+        if (request == null
+                || request.audioId() == null
+                || request.audioId() <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "audioId obligatoire et positif"
+            );
         }
-        if (request == null || request.audioId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "audioId obligatoire");
+
+        // 1. Vérifier l'existence de l'enregistrement
+        // Communication synchrone OpenFeign
+        RecordingDto recording = call(
+                () -> recordingClient.getRecording(
+                        request.audioId()
+                ),
+                "Enregistrement introuvable"
+        );
+
+        if (recording == null
+                || !Objects.equals(
+                recording.id(),
+                request.audioId()
+        )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Réponse invalide du service d'enregistrement"
+            );
         }
 
-        RecordingDto recording = call(() -> recordingClient.getRecording(request.audioId()),
-                "Enregistrement introuvable");
+        // 2. Récupérer la transcription Vosk
+        TranscriptDto transcript = fetchTranscript(
+                request.audioId()
+        );
 
-        int order = (int) turnRepository.countBySessionId(session.getId()) + 1;
+        // 3. Déterminer l'ordre de la réponse
+        int order = (int) turnRepository
+                .countBySessionId(session.getId()) + 1;
 
+        // 4. Créer la réponse de l'étudiant
         SimulationTurn turn = new SimulationTurn();
+
         turn.setSession(session);
         turn.setTurnOrder(order);
         turn.setRole(TurnRole.STUDENT);
         turn.setAudioId(request.audioId());
-        turn.setContent(recording.transcript());
+
+        // Sauvegarde du texte réel de la transcription
+        turn.setContent(transcript.text());
+
         turn.setCreatedAt(LocalDateTime.now());
+
         turn = turnRepository.save(turn);
 
+        // 5. Démarrer la simulation si nécessaire
         if (session.getStartedAt() == null) {
+
             session.setStartedAt(LocalDateTime.now());
         }
+
         session.setStatus(SimulationStatus.IN_PROGRESS);
+
         sessionRepository.save(session);
 
-        // TODO étape 3 : appeler Gemini et enregistrer le tour EXAMINER (order + 1)
-        return new TurnResponse(turn.getId(), turn.getTurnOrder(), turn.getAudioId(),
-                turn.getContent(), null);
+        // TODO : générer la réponse de l'examinateur IA
+
+        return new TurnResponse(
+                turn.getId(),
+                turn.getTurnOrder(),
+                turn.getAudioId(),
+                turn.getContent(),
+                null
+        );
     }
+
+    // =====================================================
+    // METTRE EN PAUSE
+    // =====================================================
 
     @Override
     public SimulationResponse pause(Long id) {
+
         SimulationSession session = findOrThrow(id);
-        requireStatus(session, SimulationStatus.IN_PROGRESS);
+
+        requireStatus(
+                session,
+                SimulationStatus.IN_PROGRESS
+        );
+
         session.setStatus(SimulationStatus.PAUSED);
+
         return toResponse(sessionRepository.save(session));
     }
+
+    // =====================================================
+    // REPRENDRE UNE SIMULATION
+    // =====================================================
 
     @Override
     public SimulationResponse resume(Long id) {
+
         SimulationSession session = findOrThrow(id);
-        requireStatus(session, SimulationStatus.PAUSED);
+
+        requireStatus(
+                session,
+                SimulationStatus.PAUSED
+        );
+
         session.setStatus(SimulationStatus.IN_PROGRESS);
+
         return toResponse(sessionRepository.save(session));
     }
 
+    // =====================================================
+    // TERMINER UNE SIMULATION ET PUBLIER VERS RABBITMQ
+    // =====================================================
+
     @Override
     public SimulationResponse finish(Long id) {
+
         SimulationSession session = findOrThrow(id);
-        requireStatus(session, SimulationStatus.IN_PROGRESS, SimulationStatus.PAUSED);
+
+        requireStatus(
+                session,
+                SimulationStatus.IN_PROGRESS,
+                SimulationStatus.PAUSED
+        );
+
         session.setStatus(SimulationStatus.FINISHED);
+
         session.setEndedAt(LocalDateTime.now());
+
         SimulationSession saved = sessionRepository.save(session);
-        // TODO étape 4 : publier SimulationFinished dans RabbitMQ
+
+        // Récupérer les identifiants des réponses audio
+        List<Long> audioIds = turnRepository
+                .findBySessionIdAndRoleOrderByTurnOrderAsc(
+                        saved.getId(),
+                        TurnRole.STUDENT
+                )
+                .stream()
+                .map(SimulationTurn::getAudioId)
+                .filter(Objects::nonNull)
+                .toList();
+
+        // Communication asynchrone RabbitMQ
+        eventPublisher.publishSimulationFinished(
+                saved,
+                audioIds
+        );
+
         return toResponse(saved);
     }
 
-    // ---------- utilitaires ----------
+    // =====================================================
+    // RECUPERATION DE LA TRANSCRIPTION
+    // =====================================================
+
+    private TranscriptDto fetchTranscript(Long audioId) {
+
+        TranscriptDto transcript;
+
+        try {
+
+            transcript = recordingClient.getTranscript(audioId);
+
+        } catch (FeignException.NotFound e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Transcription introuvable"
+            );
+
+        } catch (FeignException.Conflict e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Transcription pas encore disponible"
+            );
+
+        } catch (FeignException e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Service de transcription indisponible"
+            );
+        }
+
+        if (transcript == null
+                || transcript.text() == null
+                || transcript.text().isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Transcription vide ou en cours de traitement"
+            );
+        }
+
+        if (!Objects.equals(
+                transcript.recordingId(),
+                audioId
+        )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "La transcription ne correspond pas à l'audio"
+            );
+        }
+
+        return transcript;
+    }
+
+    // =====================================================
+    // RECHERCHER UNE SIMULATION
+    // =====================================================
 
     private SimulationSession findOrThrow(Long id) {
-        return sessionRepository.findById(id).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Simulation introuvable : " + id));
+
+        return sessionRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Simulation introuvable : " + id
+                        )
+                );
     }
 
-    private void requireStatus(SimulationSession session, SimulationStatus... allowed) {
-        for (SimulationStatus s : allowed) {
-            if (session.getStatus() == s) return;
+    // =====================================================
+    // VERIFICATION DES STATUTS
+    // =====================================================
+
+    private void requireStatus(
+            SimulationSession session,
+            SimulationStatus... allowed
+    ) {
+
+        for (SimulationStatus status : allowed) {
+
+            if (session.getStatus() == status) {
+                return;
+            }
         }
-        throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Action impossible en statut " + session.getStatus());
+
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Action impossible en statut "
+                        + session.getStatus()
+        );
     }
 
-    private <T> T call(Supplier<T> action, String notFoundMessage) {
+    // =====================================================
+    // GESTION DES ERREURS OPENFEIGN
+    // =====================================================
+
+    private <T> T call(
+            Supplier<T> action,
+            String notFoundMessage
+    ) {
+
         try {
+
             return action.get();
+
         } catch (FeignException.NotFound e) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, notFoundMessage);
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    notFoundMessage
+            );
+
         } catch (FeignException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Service externe indisponible");
+
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Service externe indisponible"
+            );
         }
+    }
+
+    // =====================================================
+    // CONVERSION DU NIVEAU
+    // =====================================================
+
+    private static String firstValue(String preferred, String alternative, String fallback) {
+        if (preferred != null && !preferred.isBlank()) return preferred.trim();
+        if (alternative != null && !alternative.isBlank()) return alternative.trim();
+        return fallback;
     }
 
     private CEFRLevel parseLevel(String value) {
+
         try {
-            return value == null ? null : CEFRLevel.valueOf(value.toUpperCase());
+
+            return value == null
+                    ? null
+                    : CEFRLevel.valueOf(value.trim().toUpperCase(Locale.ROOT));
+
         } catch (IllegalArgumentException e) {
+
             return null;
         }
     }
+
+    // =====================================================
+    // CONVERSION DU FORMAT
+    // =====================================================
 
     private ExamFormat parseFormat(String value) {
+
         try {
-            return value == null ? null : ExamFormat.valueOf(value.toUpperCase());
+
+            return value == null
+                    ? null
+                    : ExamFormat.valueOf(value.toUpperCase());
+
         } catch (IllegalArgumentException e) {
+
             return null;
         }
     }
 
+    // =====================================================
+    // CONVERSION ENTITY VERS DTO
+    // =====================================================
+
     private SimulationResponse toResponse(SimulationSession s) {
+
         return new SimulationResponse(
-                s.getId(), s.getUserKeycloakId(), s.getTopicId(), s.getTopicTitle(),
-                s.getLevel() != null ? s.getLevel().name() : null,
+                s.getId(),
+                s.getUserKeycloakId(),
+                s.getTopicId(),
+                s.getTopicTitle(),
+
+                s.getLevel() != null
+                        ? s.getLevel().name()
+                        : null,
+
                 s.getLanguage(),
-                s.getFormat() != null ? s.getFormat().name() : null,
+
+                s.getFormat() != null
+                        ? s.getFormat().name()
+                        : null,
+
                 s.getStatus().name(),
-                s.getPrepEndsAt(), s.getStartedAt(), s.getEndedAt());
+                s.getPrepEndsAt(),
+                s.getStartedAt(),
+                s.getEndedAt()
+        );
     }
 }
