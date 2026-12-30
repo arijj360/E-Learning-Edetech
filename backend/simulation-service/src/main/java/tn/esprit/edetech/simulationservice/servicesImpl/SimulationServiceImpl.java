@@ -92,13 +92,19 @@ public class SimulationServiceImpl implements SimulationService {
                 .toLowerCase(Locale.ROOT));
 
         session.setFormat(parseFormat(topic.format()));
+        GridDTO grid = call(() -> examContentClient.getGrid(
+                session.getLevel().name(), session.getLanguage()), "Grille introuvable");
+        if (grid == null || grid.id() == null || grid.niveau() != session.getLevel()
+                || !session.getLanguage().equalsIgnoreCase(grid.langue())) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Grille incoherente");
+        }
         session.setStatus(SimulationStatus.PREPARING);
 
         session.setPrepEndsAt(
                 LocalDateTime.now().plusMinutes(PREP_MINUTES)
         );
 
-        return toResponse(sessionRepository.save(session));
+        return toResponse(sessionRepository.save(session), grid);
     }
 
     // =====================================================
@@ -418,10 +424,13 @@ public class SimulationServiceImpl implements SimulationService {
 
         } catch (FeignException e) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Service externe indisponible"
-            );
+            HttpStatus status = switch (e.status()) {
+                case 401 -> HttpStatus.UNAUTHORIZED;
+                case 403 -> HttpStatus.FORBIDDEN;
+                case -1, 503, 504 -> HttpStatus.SERVICE_UNAVAILABLE;
+                default -> HttpStatus.BAD_GATEWAY;
+            };
+            throw new ResponseStatusException(status, "Echec de l'appel externe", e);
         }
     }
 
@@ -472,6 +481,10 @@ public class SimulationServiceImpl implements SimulationService {
     // =====================================================
 
     private SimulationResponse toResponse(SimulationSession s) {
+        return toResponse(s, null);
+    }
+
+    private SimulationResponse toResponse(SimulationSession s, GridDTO grid) {
 
         return new SimulationResponse(
                 s.getId(),
@@ -492,7 +505,7 @@ public class SimulationServiceImpl implements SimulationService {
                 s.getStatus().name(),
                 s.getPrepEndsAt(),
                 s.getStartedAt(),
-                s.getEndedAt()
+                s.getEndedAt(), grid
         );
     }
 }
