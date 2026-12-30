@@ -15,4 +15,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
     List<Feedback> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     boolean existsByRecordingId(Long recordingId);
+
+    void deleteByUserId(Long userId);
 }

@@ -35,6 +35,8 @@ public interface FeedbackService {
 
     void deleteFeedback(Long id);
 
+    void deleteFeedbacksByUserId(Long userId);
+
     FeedbackResponse validateFeedback(Long id, ValidateFeedbackRequest request);
 
     FeedbackResponse addTrainerComment(Long id, TrainerCommentRequest request);

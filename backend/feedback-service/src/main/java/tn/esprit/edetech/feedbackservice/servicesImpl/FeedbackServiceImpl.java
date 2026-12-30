@@ -22,6 +22,8 @@ import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
 import tn.esprit.edetech.feedbackservice.entities.TrainerReview;
 import tn.esprit.edetech.feedbackservice.exceptions.DuplicateResourceException;
 import tn.esprit.edetech.feedbackservice.exceptions.ResourceNotFoundException;
+import tn.esprit.edetech.feedbackservice.exceptions.ServiceUnavailableException;
+import tn.esprit.edetech.feedbackservice.messaging.FeedbackEventPublisher;
 import tn.esprit.edetech.feedbackservice.repositories.FeedbackRepository;
 import tn.esprit.edetech.feedbackservice.services.FeedbackService;
 
@@ -37,6 +39,7 @@ public class FeedbackServiceImpl implements FeedbackService {
 
     private final FeedbackRepository feedbackRepository;
     private final AnalysisClient analysisClient;
+    private final FeedbackEventPublisher feedbackEventPublisher;
 
     @Override
     public String hello() {
@@ -97,6 +100,7 @@ public class FeedbackServiceImpl implements FeedbackService {
         Feedback feedback = new Feedback();
         applyRequestFields(feedback, request);
         Feedback saved = feedbackRepository.save(feedback);
+        feedbackEventPublisher.publishFeedbackCreated(saved);
         return FeedbackResponse.fromEntity(saved);
     }
 
@@ -113,18 +117,14 @@ public class FeedbackServiceImpl implements FeedbackService {
         feedback.setUserId(userId != null ? userId : analysis.getUserId());
         feedback.setStatus(FeedbackStatus.AUTO_GENERATED);
 
-        if (analysis.isAvailable()) {
-            populateFeedbackFromAnalysis(feedback, analysis);
-        } else {
-            feedback.setGrammarScore(0.0);
-            feedback.setLexiconScore(0.0);
-            feedback.setIntonationScore(0.0);
-            feedback.setEstimatedLevel("B1");
-            feedback.setOverallSummary(
-                    "Feedback initial créé en mode dégradé (" + analysis.getNotice() + ").");
+        if (!analysis.isAvailable()) {
+            throw new ServiceUnavailableException(
+                    "Service analysis-service indisponible : " + analysis.getNotice());
         }
+        populateFeedbackFromAnalysis(feedback, analysis);
 
         Feedback saved = feedbackRepository.save(feedback);
+        feedbackEventPublisher.publishFeedbackCreated(saved);
         return FeedbackResponse.fromEntity(saved, analysis);
     }
 
@@ -145,6 +145,11 @@ public class FeedbackServiceImpl implements FeedbackService {
     }
 
     @Override
+    public void deleteFeedbacksByUserId(Long userId) {
+        feedbackRepository.deleteByUserId(userId);
+    }
+
+    @Override
     public FeedbackResponse validateFeedback(Long id, ValidateFeedbackRequest request) {
         Feedback feedback = findFeedbackOrThrow(id);
 
@@ -159,9 +164,7 @@ public class FeedbackServiceImpl implements FeedbackService {
         }
 
         boolean validated = request.validated() == null || request.validated();
-        if (scoresAdjusted && Boolean.FALSE.equals(request.validated())) {
-            feedback.setStatus(FeedbackStatus.ADJUSTED);
-        } else if (scoresAdjusted) {
+        if (scoresAdjusted) {
             feedback.setStatus(FeedbackStatus.ADJUSTED);
         } else if (validated) {
             feedback.setStatus(FeedbackStatus.VALIDATED);
@@ -176,6 +179,7 @@ public class FeedbackServiceImpl implements FeedbackService {
         feedback.addTrainerReview(review);
 
         Feedback saved = feedbackRepository.save(feedback);
+        feedbackEventPublisher.publishFeedbackValidated(saved);
         return FeedbackResponse.fromEntity(saved);
     }
 

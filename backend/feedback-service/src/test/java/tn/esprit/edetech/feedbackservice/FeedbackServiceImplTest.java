@@ -15,6 +15,8 @@ import tn.esprit.edetech.feedbackservice.dto.analysis.PauseDto;
 import tn.esprit.edetech.feedbackservice.dto.analysis.WordResultDto;
 import tn.esprit.edetech.feedbackservice.entities.Feedback;
 import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
+import tn.esprit.edetech.feedbackservice.exceptions.ServiceUnavailableException;
+import tn.esprit.edetech.feedbackservice.messaging.FeedbackEventPublisher;
 import tn.esprit.edetech.feedbackservice.repositories.FeedbackRepository;
 import tn.esprit.edetech.feedbackservice.servicesImpl.FeedbackServiceImpl;
 
@@ -23,10 +25,10 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +40,9 @@ class FeedbackServiceImplTest {
 
     @Mock
     private AnalysisClient analysisClient;
+
+    @Mock
+    private FeedbackEventPublisher feedbackEventPublisher;
 
     @InjectMocks
     private FeedbackServiceImpl feedbackService;
@@ -84,24 +89,20 @@ class FeedbackServiceImplTest {
         assertEquals(1, response.corrections().size());
         assertEquals(1, response.exercises().size());
         assertTrue(response.analysis().isAvailable());
+        verify(feedbackEventPublisher).publishFeedbackCreated(any(Feedback.class));
     }
 
     @Test
-    void generateFeedbackFromAnalysis_handlesDegradedFallbackGracefully() {
+    void generateFeedbackFromAnalysis_throwsServiceUnavailableWhenAnalysisServiceDown() {
         AnalysisDto fallback = AnalysisDto.unavailable(99L, null, "service indisponible");
         when(feedbackRepository.existsByRecordingId(99L)).thenReturn(false);
         when(analysisClient.getAnalysisByRecordingId(99L)).thenReturn(fallback);
-        when(feedbackRepository.save(any(Feedback.class))).thenAnswer(inv -> {
-            Feedback f = inv.getArgument(0);
-            f.setId(2L);
-            return f;
-        });
 
-        FeedbackResponse response = feedbackService.generateFeedbackFromAnalysis(99L, 7L);
+        assertThrows(ServiceUnavailableException.class,
+                () -> feedbackService.generateFeedbackFromAnalysis(99L, 7L));
 
-        assertNotNull(response);
-        assertFalse(response.analysis().isAvailable());
-        assertEquals(7L, response.userId());
+        verify(feedbackRepository, never()).save(any(Feedback.class));
+        verify(feedbackEventPublisher, never()).publishFeedbackCreated(any(Feedback.class));
     }
 
     @Test
@@ -123,6 +124,13 @@ class FeedbackServiceImplTest {
         assertEquals(FeedbackStatus.ADJUSTED, updated.status());
         assertEquals(14.5, updated.grammarScore());
         assertEquals(1, updated.trainerReviews().size());
+        verify(feedbackEventPublisher).publishFeedbackValidated(any(Feedback.class));
+    }
+
+    @Test
+    void deleteFeedbacksByUserId_deletesAllUserFeedbacks() {
+        feedbackService.deleteFeedbacksByUserId(42L);
+        verify(feedbackRepository).deleteByUserId(42L);
     }
 
     @Test

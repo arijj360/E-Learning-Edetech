@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -110,13 +111,23 @@ public class FeedbackController {
     }
 
     @Operation(summary = "Supprimer un feedback")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteFeedback(@PathVariable Long id) {
         feedbackService.deleteFeedback(id);
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Supprimer tous les feedbacks d'un utilisateur")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
+    @DeleteMapping("/user/{userId}")
+    public ResponseEntity<Void> deleteFeedbacksByUserId(@PathVariable Long userId) {
+        feedbackService.deleteFeedbacksByUserId(userId);
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "Valider ou ajuster l'évaluation (formateur)")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
     @PutMapping("/{id}/validate")
     public ResponseEntity<FeedbackResponse> validateFeedback(
             @PathVariable Long id,
@@ -124,8 +135,9 @@ public class FeedbackController {
         return ResponseEntity.ok(feedbackService.validateFeedback(id, request));
     }
 
-    @Operation(summary = "Ajouter un commentaire du formateur")
-    @PostMapping("/{id}/comments")
+    @Operation(summary = "Ajouter un commentaire / avis du formateur")
+    @PreAuthorize("hasAnyRole('FORMATEUR', 'ADMIN', 'TRAINER', 'ETABLISSEMENT')")
+    @PostMapping({"/{id}/comments", "/{id}/reviews"})
     public ResponseEntity<FeedbackResponse> addTrainerComment(
             @PathVariable Long id,
             @Valid @RequestBody TrainerCommentRequest request) {
