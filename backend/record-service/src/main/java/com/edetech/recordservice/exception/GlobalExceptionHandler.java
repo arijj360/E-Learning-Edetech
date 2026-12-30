@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -24,6 +25,15 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    // ── 403 Forbidden ─────────────────────────────────────────────────────────
+
+    /** Refus du controle de proprietaire ; les refus par role sont traites dans SecurityConfig. */
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+        log.debug("403 — {}", ex.getMessage());
+        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", "Vous n'avez pas acces a cette ressource");
+    }
 
     // ── 404 Not Found ─────────────────────────────────────────────────────────
 

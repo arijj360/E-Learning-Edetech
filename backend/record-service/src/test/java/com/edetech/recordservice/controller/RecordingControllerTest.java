@@ -7,6 +7,9 @@ import com.edetech.recordservice.entity.RecordingStatus;
 import com.edetech.recordservice.exception.GlobalExceptionHandler;
 import com.edetech.recordservice.exception.RecordingNotFoundException;
 import com.edetech.recordservice.exception.TranscriptNotReadyException;
+import com.edetech.recordservice.repository.RecordingRepository;
+import com.edetech.recordservice.security.RecordingAccess;
+import com.edetech.recordservice.security.SecurityConfig;
 import com.edetech.recordservice.service.RecordingService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,11 +21,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static com.edetech.recordservice.TestTokens.apprenant;
 import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * (routage, sérialisation JSON, codes HTTP) sans charger toute l'application.</p>
  */
 @WebMvcTest(RecordingController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, SecurityConfig.class, RecordingAccess.class})
 @org.springframework.boot.context.properties.EnableConfigurationProperties(
         com.edetech.recordservice.config.RecordingRules.class)
 @DisplayName("RecordingController — Tests Web MVC")
@@ -47,6 +52,8 @@ class RecordingControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockBean  RecordingService recordingService;
+    @MockBean  RecordingRepository recordingRepository;
+    @MockBean  JwtDecoder jwtDecoder;
 
     private static final LocalDateTime NOW = LocalDateTime.now();
 
@@ -65,8 +72,7 @@ class RecordingControllerTest {
             given(recordingService.upload(any(), eq(42L), eq("FR"), eq(RecordingMode.TRAINING), isNull())).willReturn(body);
 
             mockMvc.perform(multipart("/api/recordings")
-                            .file(wavFile())
-                            .param("userId", "42")
+                            .file(wavFile()).with(apprenant(42))
                             .param("language", "FR"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.id").value(1))
@@ -79,8 +85,7 @@ class RecordingControllerTest {
         void upload_missingLanguage_returns400() throws Exception {
             // Spring lance MissingServletRequestParameterException si 'language' est absent
             mockMvc.perform(multipart("/api/recordings")
-                            .file(wavFile())
-                            .param("userId", "42"))
+                            .file(wavFile()).with(apprenant(42)))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -98,7 +103,7 @@ class RecordingControllerTest {
         void get_existing_returns200() throws Exception {
             given(recordingService.get(1L)).willReturn(response(1L, RecordingStatus.TRANSCRIBED));
 
-            mockMvc.perform(get("/api/recordings/1"))
+            mockMvc.perform(get("/api/recordings/1").with(apprenant(42)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value(1))
                     .andExpect(jsonPath("$.status").value("TRANSCRIBED"));
@@ -109,7 +114,7 @@ class RecordingControllerTest {
         void get_unknown_returns404() throws Exception {
             given(recordingService.get(99L)).willThrow(new RecordingNotFoundException(99L));
 
-            mockMvc.perform(get("/api/recordings/99"))
+            mockMvc.perform(get("/api/recordings/99").with(apprenant(42)))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error").value("RECORDING_NOT_FOUND"))
                     .andExpect(jsonPath("$.message").value(containsString("99")));
@@ -130,7 +135,7 @@ class RecordingControllerTest {
             TranscriptResponse body = new TranscriptResponse(10L, 1L, "Bonjour.", 0.95, NOW);
             given(recordingService.transcript(1L)).willReturn(body);
 
-            mockMvc.perform(get("/api/recordings/1/transcript"))
+            mockMvc.perform(get("/api/recordings/1/transcript").with(apprenant(42)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.text").value("Bonjour."))
                     .andExpect(jsonPath("$.confidence").value(0.95));
@@ -142,7 +147,7 @@ class RecordingControllerTest {
             given(recordingService.transcript(2L))
                     .willThrow(new TranscriptNotReadyException(RecordingStatus.PROCESSING));
 
-            mockMvc.perform(get("/api/recordings/2/transcript"))
+            mockMvc.perform(get("/api/recordings/2/transcript").with(apprenant(42)))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error").value("TRANSCRIPT_NOT_READY"))
                     .andExpect(jsonPath("$.currentStatus").value("PROCESSING"));
@@ -166,7 +171,7 @@ class RecordingControllerTest {
                             response(2L, RecordingStatus.TRANSCRIBED)
                     )));
 
-            mockMvc.perform(get("/api/recordings").param("userId", "42"))
+            mockMvc.perform(get("/api/recordings").with(apprenant(42)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalElements").value(2))
                     .andExpect(jsonPath("$.content", hasSize(2)));
@@ -187,7 +192,7 @@ class RecordingControllerTest {
             given(recordingService.update(eq(1L), any()))
                     .willReturn(response(1L, RecordingStatus.TRANSCRIBED));
 
-            mockMvc.perform(patch("/api/recordings/1")
+            mockMvc.perform(patch("/api/recordings/1").with(apprenant(42))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"language\":\"FR\"}"))
                     .andExpect(status().isOk())
@@ -199,7 +204,7 @@ class RecordingControllerTest {
         void patch_unknown_returns404() throws Exception {
             given(recordingService.update(eq(99L), any())).willThrow(new RecordingNotFoundException(99L));
 
-            mockMvc.perform(patch("/api/recordings/99")
+            mockMvc.perform(patch("/api/recordings/99").with(apprenant(42))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"language\":\"EN\"}"))
                     .andExpect(status().isNotFound());
@@ -208,7 +213,7 @@ class RecordingControllerTest {
         @Test
         @DisplayName("❌ JSON invalide → 400 Bad Request")
         void patch_malformedJson_returns400() throws Exception {
-            mockMvc.perform(patch("/api/recordings/1")
+            mockMvc.perform(patch("/api/recordings/1").with(apprenant(42))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{"))
                     .andExpect(status().isBadRequest());
@@ -226,7 +231,7 @@ class RecordingControllerTest {
         @Test
         @DisplayName("✅ Suppression réussie → 204 No Content")
         void delete_existing_returns204() throws Exception {
-            mockMvc.perform(delete("/api/recordings/1"))
+            mockMvc.perform(delete("/api/recordings/1").with(apprenant(42)))
                     .andExpect(status().isNoContent());
         }
 
@@ -235,7 +240,7 @@ class RecordingControllerTest {
         void delete_unknown_returns404() throws Exception {
             doThrow(new RecordingNotFoundException(99L)).when(recordingService).delete(99L);
 
-            mockMvc.perform(delete("/api/recordings/99"))
+            mockMvc.perform(delete("/api/recordings/99").with(apprenant(42)))
                     .andExpect(status().isNotFound());
         }
     }

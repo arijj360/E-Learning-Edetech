@@ -15,8 +15,16 @@ spring:
     open-in-view: false
   h2:
     console:
-      enabled: true
+      # Donne acces a toute la base sans token : a activer seulement en local
+      enabled: ${H2_CONSOLE_ENABLED:false}
       path: /h2-console
+
+  # ── Keycloak : verifie signature, expiration et issuer des JWT ────────────────
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/oral-platform}
 
   # ── RabbitMQ (docker compose up -d) ──────────────────────────────────────────
   rabbitmq:
@@ -35,6 +43,8 @@ spring:
 # ── Serveur ──────────────────────────────────────────────────────────────────
 server:
   port: 8037
+  # Lit les en-tetes X-Forwarded-* envoyes par la gateway (Swagger via /record)
+  forward-headers-strategy: framework
   error:
     include-message: always
     include-binding-errors: always
