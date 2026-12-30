@@ -38,7 +38,11 @@ public class DataLoader implements CommandLineRunner {
                 topic("Booking a hotel", "You call a hotel to book a room and negotiate the price.",
                         CEFRLevel.B1, "en", ExamFormat.ROLE_PLAY, 5),
                 topic("Artificial intelligence at work", "Discuss how AI will change the job market.",
-                        CEFRLevel.C1, "en", ExamFormat.MONOLOGUE, 15)));
+                        CEFRLevel.C1, "en", ExamFormat.MONOLOGUE, 15),
+                topic("Remote work", "Discuss the advantages and drawbacks of working from home.",
+                        CEFRLevel.B2, "en", ExamFormat.MONOLOGUE, 10),
+                topic("Social media and teenagers", "Debate the influence of social media on teenagers.",
+                        CEFRLevel.B2, "en", ExamFormat.INTERACTION, 10)));
 
         Criterion pronunciation = criterion("Prononciation", "Clarte et justesse des sons et de l'accentuation");
         Criterion fluency = criterion("Fluidite", "Debit, aisance et gestion des pauses");
@@ -58,7 +62,18 @@ public class DataLoader implements CommandLineRunner {
                 "Dispose d'un vocabulaire suffisant pour parler de sujets familiers."));
         gridRepository.save(grid);
 
-        log.info("Donnees de demonstration chargees : 4 sujets, 5 criteres, 1 grille");
+        Grid gridB2En = new Grid();
+        gridB2En.setName("Grid B2 - English");
+        gridB2En.setLevel(CEFRLevel.B2);
+        gridB2En.setLanguage("en");
+        gridB2En.getCriteria().addAll(List.of(pronunciation, fluency, grammar, vocabulary, coherence));
+        gridB2En.getDescriptors().add(descriptor(gridB2En, fluency,
+                "Can produce stretches of language with a fairly even tempo."));
+        gridB2En.getDescriptors().add(descriptor(gridB2En, vocabulary,
+                "Has a good range of vocabulary for most general topics."));
+        gridRepository.save(gridB2En);
+
+        log.info("Donnees de demonstration chargees : 6 sujets, 5 criteres, 2 grilles");
     }
 
     private static Topic topic(String title, String prompt, CEFRLevel level, String lang, ExamFormat format, int prep) {

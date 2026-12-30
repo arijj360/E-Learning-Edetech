@@ -3,12 +3,14 @@ package tn.esprit.spring.examcontentservice.service.impl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.spring.examcontentservice.dto.TopicDTO;
 import tn.esprit.spring.examcontentservice.dto.TopicRequest;
 import tn.esprit.spring.examcontentservice.dto.TopicResponse;
 import tn.esprit.spring.examcontentservice.entity.CEFRLevel;
 import tn.esprit.spring.examcontentservice.entity.ExamFormat;
 import tn.esprit.spring.examcontentservice.entity.Topic;
 import tn.esprit.spring.examcontentservice.exception.ResourceNotFoundException;
+import tn.esprit.spring.examcontentservice.producer.TopicProducer;
 import tn.esprit.spring.examcontentservice.repository.TopicRepository;
 import tn.esprit.spring.examcontentservice.service.TopicService;
 
@@ -21,12 +23,15 @@ import java.util.concurrent.ThreadLocalRandom;
 public class TopicServiceImpl implements TopicService {
 
     private final TopicRepository topicRepository;
+    private final TopicProducer topicProducer;
 
     @Override
     public TopicResponse create(TopicRequest request) {
         Topic topic = new Topic();
         apply(topic, request);
-        return TopicResponse.from(topicRepository.save(topic));
+        Topic saved = topicRepository.save(topic);
+        topicProducer.sendTopicCreated("Nouveau sujet cree : " + saved.getTitle() + " (ID: " + saved.getId() + ")");
+        return TopicResponse.from(saved);
     }
 
     @Override
@@ -45,11 +50,13 @@ public class TopicServiceImpl implements TopicService {
     @Override
     @Transactional(readOnly = true)
     public TopicResponse findRandom(CEFRLevel level, String language, ExamFormat format) {
-        List<Topic> candidates = topicRepository.search(level, blankToNull(language), format);
-        if (candidates.isEmpty()) {
-            throw new ResourceNotFoundException("Aucun sujet ne correspond aux filtres demandes");
-        }
-        return TopicResponse.from(candidates.get(ThreadLocalRandom.current().nextInt(candidates.size())));
+        return TopicResponse.from(pickRandom(level, language, format));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TopicDTO drawTopic(CEFRLevel level, String language) {
+        return TopicDTO.from(pickRandom(level, language, null));
     }
 
     @Override
@@ -62,6 +69,14 @@ public class TopicServiceImpl implements TopicService {
     @Override
     public void delete(Long id) {
         topicRepository.delete(get(id));
+    }
+
+    private Topic pickRandom(CEFRLevel level, String language, ExamFormat format) {
+        List<Topic> candidates = topicRepository.search(level, blankToNull(language), format);
+        if (candidates.isEmpty()) {
+            throw new ResourceNotFoundException("Aucun sujet ne correspond aux filtres demandes");
+        }
+        return candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
     }
 
     private Topic get(Long id) {

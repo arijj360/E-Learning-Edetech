@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.spring.examcontentservice.dto.TopicDTO;
 import tn.esprit.spring.examcontentservice.dto.TopicRequest;
 import tn.esprit.spring.examcontentservice.dto.TopicResponse;
 import tn.esprit.spring.examcontentservice.entity.CEFRLevel;
@@ -38,11 +39,18 @@ public class TopicController {
     }
 
     @GetMapping("/random")
-    @Operation(summary = "Tirer un sujet au hasard (utilise par simulation-service)")
+    @Operation(summary = "Tirer un sujet au hasard")
     public TopicResponse random(@RequestParam(required = false) CEFRLevel level,
                                 @RequestParam(required = false) String language,
                                 @RequestParam(required = false) ExamFormat format) {
         return topicService.findRandom(level, language, format);
+    }
+
+    /** Meme chemin que random() : la presence du parametre "lang" selectionne cette variante. */
+    @GetMapping(value = "/random", params = "lang")
+    @Operation(summary = "Tirer un sujet au hasard en DTO (appele par simulation-service via Feign)")
+    public TopicDTO draw(@RequestParam CEFRLevel level, @RequestParam(required = false) String lang) {
+        return topicService.drawTopic(level, lang);
     }
 
     @GetMapping("/{id}")

@@ -9,8 +9,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -27,6 +29,9 @@ class ExamContentApiTest {
 
     @Autowired
     private ObjectMapper json;
+
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
 
     private ResultActions post(String url, String body) throws Exception {
         return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(url)
@@ -161,6 +166,38 @@ class ExamContentApiTest {
         mvc.perform(delete("/api/grids/" + grid)).andExpect(status().isNoContent());
         mvc.perform(get("/api/descriptors")).andExpect(jsonPath("$", hasSize(0)));
         mvc.perform(get("/api/criteria/" + grammar)).andExpect(status().isOk());
+    }
+
+    // ---------------- Endpoints appeles par simulation-service (Feign) ----------------
+
+    @Test
+    void feignEndpointsReturnDtos() throws Exception {
+        post("/api/topics", topic("Remote work", "B2", "en", "MONOLOGUE")).andExpect(status().isCreated());
+        long criterion = idOf(post("/api/criteria", "{\"name\":\"Fluency\"}"));
+        long grid = idOf(post("/api/grids",
+                "{\"name\":\"G\",\"level\":\"B2\",\"language\":\"en\",\"criterionIds\":[" + criterion + "]}"));
+        post("/api/descriptors", "{\"text\":\"T\",\"gridId\":" + grid + ",\"criterionId\":" + criterion + "}")
+                .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/topics/random").param("level", "B2").param("lang", "EN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.examFormat").value("MONOLOGUE"))
+                .andExpect(jsonPath("$.createdAt").doesNotExist());
+        // L'ancienne variante (language) garde son format de reponse
+        mvc.perform(get("/api/topics/random").param("level", "B2").param("language", "en"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.format").value("MONOLOGUE"));
+        mvc.perform(get("/api/topics/random").param("level", "C2").param("lang", "EN"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(get("/api/grids/B2").param("lang", "EN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.niveau").value("B2"))
+                .andExpect(jsonPath("$.langue").value("en"))
+                .andExpect(jsonPath("$.criteria", hasSize(1)))
+                .andExpect(jsonPath("$.descriptors[0].criterionId").value(criterion));
+        mvc.perform(get("/api/grids/C1").param("lang", "EN")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/grids/" + grid)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("G"));
     }
 
     @Test
