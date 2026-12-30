@@ -6,6 +6,6 @@ scrape_configs:
   - job_name: 'feedback-service'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['feedback-service:8086']
+      - targets: ['host.docker.internal:8086', 'feedback-service:8086']
         labels:
           application: 'feedback-service'
