@@ -14,6 +14,7 @@ import tn.esprit.edetech.feedbackservice.controllers.FeedbackController;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
 import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
 import tn.esprit.edetech.feedbackservice.exceptions.GlobalExceptionHandler;
+import tn.esprit.edetech.feedbackservice.exceptions.ServiceUnavailableException;
 import tn.esprit.edetech.feedbackservice.services.FeedbackService;
 
 import java.time.LocalDateTime;
@@ -90,5 +91,15 @@ class SecurityAndControllerTest {
                                 {"trainerId": 9, "comment": "Validé", "validated": true}
                                 """))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void learnerProfileEndpoint_returns503WhenUserProgressServiceDown() throws Exception {
+        when(feedbackService.getLearnerProfile(5L))
+                .thenThrow(new ServiceUnavailableException("user-progress-service indisponible"));
+
+        mockMvc.perform(get("/api/feedbacks/user/5/profile")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_APPRENANT"))))
+                .andExpect(status().isServiceUnavailable());
     }
 }

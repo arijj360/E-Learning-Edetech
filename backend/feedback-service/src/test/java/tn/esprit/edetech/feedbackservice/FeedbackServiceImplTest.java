@@ -5,12 +5,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tn.esprit.edetech.feedbackservice.clients.UserProgressClient;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
+import tn.esprit.edetech.feedbackservice.dto.UserSummaryDto;
 import tn.esprit.edetech.feedbackservice.dto.ValidateFeedbackRequest;
 import tn.esprit.edetech.feedbackservice.entities.Feedback;
 import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
 import tn.esprit.edetech.feedbackservice.exceptions.ResourceNotFoundException;
+import tn.esprit.edetech.feedbackservice.exceptions.ServiceUnavailableException;
 import tn.esprit.edetech.feedbackservice.messaging.FeedbackEventPublisher;
 import tn.esprit.edetech.feedbackservice.repositories.FeedbackRepository;
 import tn.esprit.edetech.feedbackservice.servicesImpl.FeedbackServiceImpl;
@@ -32,6 +35,9 @@ class FeedbackServiceImplTest {
 
     @Mock
     private FeedbackEventPublisher feedbackEventPublisher;
+
+    @Mock
+    private UserProgressClient userProgressClient;
 
     @InjectMocks
     private FeedbackServiceImpl feedbackService;
@@ -110,5 +116,26 @@ class FeedbackServiceImplTest {
         assertEquals(10L, response.id());
         assertEquals("B2", response.estimatedLevel());
         verify(feedbackEventPublisher).publishFeedbackCreated(any(Feedback.class));
+    }
+
+    @Test
+    void getLearnerProfile_returnsUserFromOpenFeignWhenAvailable() {
+        UserSummaryDto user = new UserSummaryDto(
+                5L, "Salim", "Ben", "salim@esprit.tn", "APPRENANT", "B2", true, null);
+        when(userProgressClient.getUserById(5L)).thenReturn(user);
+
+        UserSummaryDto result = feedbackService.getLearnerProfile(5L);
+
+        assertEquals("Salim", result.firstName());
+        assertEquals("B2", result.targetLevel());
+        verify(userProgressClient).getUserById(5L);
+    }
+
+    @Test
+    void getLearnerProfile_throwsServiceUnavailableWhenFallbackTriggered() {
+        when(userProgressClient.getUserById(5L))
+                .thenReturn(UserSummaryDto.unavailable(5L, "circuit open"));
+
+        assertThrows(ServiceUnavailableException.class, () -> feedbackService.getLearnerProfile(5L));
     }
 }

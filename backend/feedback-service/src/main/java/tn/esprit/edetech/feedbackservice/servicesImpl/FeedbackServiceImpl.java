@@ -3,11 +3,13 @@ package tn.esprit.edetech.feedbackservice.servicesImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.edetech.feedbackservice.clients.UserProgressClient;
 import tn.esprit.edetech.feedbackservice.dto.CorrectionRequest;
 import tn.esprit.edetech.feedbackservice.dto.ExerciseRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
 import tn.esprit.edetech.feedbackservice.dto.TrainerCommentRequest;
+import tn.esprit.edetech.feedbackservice.dto.UserSummaryDto;
 import tn.esprit.edetech.feedbackservice.dto.ValidateFeedbackRequest;
 import tn.esprit.edetech.feedbackservice.entities.Correction;
 import tn.esprit.edetech.feedbackservice.entities.Exercise;
@@ -16,6 +18,7 @@ import tn.esprit.edetech.feedbackservice.entities.FeedbackStatus;
 import tn.esprit.edetech.feedbackservice.entities.TrainerReview;
 import tn.esprit.edetech.feedbackservice.exceptions.DuplicateResourceException;
 import tn.esprit.edetech.feedbackservice.exceptions.ResourceNotFoundException;
+import tn.esprit.edetech.feedbackservice.exceptions.ServiceUnavailableException;
 import tn.esprit.edetech.feedbackservice.messaging.FeedbackEventPublisher;
 import tn.esprit.edetech.feedbackservice.repositories.FeedbackRepository;
 import tn.esprit.edetech.feedbackservice.services.FeedbackService;
@@ -23,7 +26,7 @@ import tn.esprit.edetech.feedbackservice.services.FeedbackService;
 import java.util.List;
 
 /**
- * Implémentation du service Feedback avec persistance JPA et publication d'événements RabbitMQ.
+ * Implémentation du service Feedback avec persistance JPA, OpenFeign et RabbitMQ.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +35,7 @@ public class FeedbackServiceImpl implements FeedbackService {
 
     private final FeedbackRepository feedbackRepository;
     private final FeedbackEventPublisher feedbackEventPublisher;
+    private final UserProgressClient userProgressClient;
 
     @Override
     public String hello() {
@@ -68,6 +72,18 @@ public class FeedbackServiceImpl implements FeedbackService {
         return feedbackRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(FeedbackResponse::fromEntity)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserSummaryDto getLearnerProfile(Long userId) {
+        UserSummaryDto user = userProgressClient.getUserById(userId);
+        if (user == null || !user.available()) {
+            String detail = user != null ? user.notice() : "réponse vide";
+            throw new ServiceUnavailableException(
+                    "Service user-progress-service indisponible : " + detail);
+        }
+        return user;
     }
 
     @Override

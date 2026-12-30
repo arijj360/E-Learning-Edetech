@@ -32,7 +32,7 @@ import org.springframework.context.annotation.Configuration;
                         - la recommandation d'exercices ciblant les erreurs récurrentes
                         - la validation et les commentaires du formateur
 
-                        Technologies : Spring Boot, Spring Data JPA, MySQL, RabbitMQ, Keycloak.
+                        Technologies : Spring Boot, Spring Data JPA, MySQL, OpenFeign, Resilience4j, RabbitMQ, Keycloak.
                         """,
                 contact = @Contact(name = "Équipe E-Learning Edetech")
         ),

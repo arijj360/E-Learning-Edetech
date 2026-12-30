@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackRequest;
 import tn.esprit.edetech.feedbackservice.dto.FeedbackResponse;
 import tn.esprit.edetech.feedbackservice.dto.TrainerCommentRequest;
+import tn.esprit.edetech.feedbackservice.dto.UserSummaryDto;
 import tn.esprit.edetech.feedbackservice.dto.ValidateFeedbackRequest;
 import tn.esprit.edetech.feedbackservice.services.FeedbackService;
 
@@ -68,6 +69,14 @@ public class FeedbackController {
     @GetMapping("/user/{userId}")
     public ResponseEntity<List<FeedbackResponse>> getFeedbacksByUserId(@PathVariable Long userId) {
         return ResponseEntity.ok(feedbackService.getFeedbacksByUserId(userId));
+    }
+
+    @Operation(summary = "Consulter le profil de l'apprenant depuis user-progress-service via OpenFeign")
+    @ApiResponse(responseCode = "200", description = "Profil apprenant récupéré")
+    @ApiResponse(responseCode = "503", description = "user-progress-service indisponible")
+    @GetMapping("/user/{userId}/profile")
+    public ResponseEntity<UserSummaryDto> getLearnerProfile(@PathVariable Long userId) {
+        return ResponseEntity.ok(feedbackService.getLearnerProfile(userId));
     }
 
     @Operation(summary = "Créer un nouveau feedback (avec corrections et exercices)")
