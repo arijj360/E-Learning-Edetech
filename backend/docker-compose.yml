@@ -1,0 +1,155 @@
+# Plateforme complete en local.   Demarrer : docker compose up -d --build   (depuis backend/)
+# Mots de passe de developpement seulement. Voir README.md.
+name: edetech
+
+x-java: &java
+  restart: unless-stopped
+  environment: &java-env
+    JAVA_TOOL_OPTIONS: -Xmx256m -XX:+UseSerialGC
+    EUREKA_SERVER_URL: http://eureka:8761/eureka/
+    EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+    TZ: Africa/Tunis
+
+x-jwt: &jwt-env
+  # Issuer = l'adresse vue par le navigateur ; cles publiques lues sur le reseau Docker
+  KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/oral-platform
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/oral-platform/protocol/openid-connect/certs
+
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 20s
+
+services:
+  eureka:
+    <<: *java
+    build: ./EurekaServer
+    ports: ["127.0.0.1:8761:8761"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8761/actuator/health"]
+
+  gateway:
+    <<: *java
+    build: ./ApiGateway
+    ports: ["127.0.0.1:8089:8089"]
+    environment:
+      <<: [*java-env, *jwt-env]
+      # Les requetes du navigateur arrivent par le reseau prive de Docker
+      GATEWAY_TRUSTED_PROXIES: '10\..*|172\.(1[6-9]|2[0-9]|3[01])\..*|192\.168\..*'
+    depends_on:
+      eureka: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8089/actuator/health"]
+
+  # Pas de port publie : accessible seulement via la gateway
+  record-service:
+    <<: *java
+    build: ./record-service
+    environment:
+      <<: [*java-env, *jwt-env]
+      DB_URL: jdbc:postgresql://record-db:5432/recordingdb
+      DB_USERNAME: record
+      DB_PASSWORD: ${RECORD_DB_PASSWORD:-record}
+      RABBITMQ_HOST: rabbitmq
+      VOSK_MODELS_PATH: /app/models
+      RECORDING_STORAGE_PATH: /app/data/recordings
+    volumes:
+      - recordings:/app/data/recordings
+      - ./record-service/models:/app/models:ro   # scripts/download-models.ps1
+    depends_on:
+      eureka: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      record-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    stop_grace_period: 40s   # laisse finir les transcriptions en cours (30 s)
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8037/actuator/health"]
+
+  analysis-service:
+    <<: *java
+    build: ./analysis-service
+    environment:
+      <<: *java-env
+      MONGODB_URI: mongodb://analysis-db:27017/analysis_db
+      RABBITMQ_HOST: rabbitmq
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/oral-platform
+    depends_on:
+      eureka: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      analysis-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8087/actuator/health"]
+
+  record-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: recordingdb
+      POSTGRES_USER: record
+      POSTGRES_PASSWORD: ${RECORD_DB_PASSWORD:-record}
+    volumes: [record-db:/var/lib/postgresql/data]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-U", "record", "-d", "recordingdb"]
+
+  analysis-db:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    volumes: [analysis-db:/data/db]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    restart: unless-stopped
+    hostname: rabbitmq
+    ports: ["127.0.0.1:15672:15672"]
+    volumes: [rabbitmq:/var/lib/rabbitmq]
+    healthcheck:
+      <<: *health
+      # Pas rabbitmq-diagnostics : lance trop tot en root, il cree un cookie Erlang illisible par le serveur
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5672"]
+
+  keycloak:
+    extends:
+      file: keycloak/docker-compose.yml
+      service: keycloak
+    container_name: !reset null
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/edetech.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+
+volumes:
+  prometheus:
+  grafana:
+  recordings:
+  record-db:
+  analysis-db:
+  rabbitmq:
+  keycloak-data:

@@ -1,25 +1,18 @@
 package tn.esprit.edetech.analysisservice.clients;
 
+import feign.FeignException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
 
 /** Appels vers record-service, authentifies par le compte de service Keycloak (role SERVICE). */
 @Component
+@RequiredArgsConstructor
 @Slf4j
 public class RecordServiceClient {
 
-    private final RestClient restClient;
+    private final RecordServiceApi recordServiceApi;
     private final KeycloakTokenProvider tokenProvider;
-
-    public RecordServiceClient(KeycloakTokenProvider tokenProvider,
-                               @Value("${record-service.url}") String baseUrl) {
-        this.restClient = RestClient.create(baseUrl);
-        this.tokenProvider = tokenProvider;
-    }
 
     /**
      * Passe l'enregistrement en ANALYZED.
@@ -28,21 +21,12 @@ public class RecordServiceClient {
      */
     public void markAnalyzed(Long recordingId) {
         try {
-            restClient.post()
-                    .uri("/api/recordings/{id}/analyzed", recordingId)
-                    .headers(headers -> headers.setBearerAuth(tokenProvider.getToken()))
-                    .retrieve()
-                    .toBodilessEntity();
+            recordServiceApi.markAnalyzed(recordingId);
             log.info("record-service notifie : enregistrement {} ANALYZED", recordingId);
-        } catch (HttpClientErrorException e) {
-            if (e.getStatusCode() == HttpStatus.CONFLICT || e.getStatusCode() == HttpStatus.NOT_FOUND) {
-                log.warn("record-service a repondu {} pour l'enregistrement {} : ignore",
-                        e.getStatusCode().value(), recordingId);
-                return;
-            }
-            if (e.getStatusCode() == HttpStatus.UNAUTHORIZED) {
-                tokenProvider.invalidate(); // nouveau token au prochain essai
-            }
+        } catch (FeignException.Conflict | FeignException.NotFound e) {
+            log.warn("record-service a repondu {} pour l'enregistrement {} : ignore", e.status(), recordingId);
+        } catch (FeignException.Unauthorized e) {
+            tokenProvider.invalidate(); // nouveau token au prochain essai
             throw e;
         }
     }

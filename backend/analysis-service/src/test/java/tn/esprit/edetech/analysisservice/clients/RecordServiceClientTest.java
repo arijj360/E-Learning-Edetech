@@ -1,10 +1,12 @@
 package tn.esprit.edetech.analysisservice.clients;
 
 import com.sun.net.httpserver.HttpServer;
+import feign.Feign;
+import feign.FeignException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.cloud.openfeign.support.SpringMvcContract;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -44,8 +46,12 @@ class RecordServiceClientTest {
         });
         server.start();
         String url = "http://" + server.getAddress().getAddress().getHostAddress() + ":" + server.getAddress().getPort();
-        client = new RecordServiceClient(
-                new KeycloakTokenProvider(url + "/realm", "analysis-service", "secret"), url);
+        var tokenProvider = new KeycloakTokenProvider(url + "/realm", "analysis-service", "secret");
+        var api = Feign.builder()
+                .contract(new SpringMvcContract())
+                .requestInterceptor(new RecordServiceApi.BearerToken().bearerTokenInterceptor(tokenProvider))
+                .target(RecordServiceApi.class, url);
+        client = new RecordServiceClient(api, tokenProvider);
     }
 
     @AfterEach
@@ -66,7 +72,7 @@ class RecordServiceClientTest {
     @Test
     void demandeUnNouveauTokenApresUn401() {
         recordStatus = 401;
-        assertThatThrownBy(() -> client.markAnalyzed(5L)).isInstanceOf(HttpClientErrorException.Unauthorized.class);
+        assertThatThrownBy(() -> client.markAnalyzed(5L)).isInstanceOf(FeignException.Unauthorized.class);
 
         recordStatus = 200;
         client.markAnalyzed(5L);
@@ -80,6 +86,6 @@ class RecordServiceClientTest {
         recordStatus = 404;
         assertThatCode(() -> client.markAnalyzed(5L)).doesNotThrowAnyException();
         recordStatus = 403;
-        assertThatThrownBy(() -> client.markAnalyzed(5L)).isInstanceOf(HttpClientErrorException.Forbidden.class);
+        assertThatThrownBy(() -> client.markAnalyzed(5L)).isInstanceOf(FeignException.Forbidden.class);
     }
 }

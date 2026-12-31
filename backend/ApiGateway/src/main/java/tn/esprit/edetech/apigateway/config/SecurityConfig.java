@@ -36,7 +36,8 @@ public class SecurityConfig {
     private static final String[] PUBLIC_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/webjars/**", "/v3/api-docs/**",
             "/*/swagger-ui.html", "/*/swagger-ui/**", "/*/v3/api-docs/**",
-            "/actuator/health/**", "/actuator/info",
+            // prometheus : metriques de la gateway seulement ; a fermer si elle est exposee sur Internet
+            "/actuator/health/**", "/actuator/info", "/actuator/prometheus",
             "/*/actuator/health/**", "/*/actuator/info"
     };
 
