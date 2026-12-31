@@ -10,6 +10,7 @@ import tn.esprit.spring.examcontentservice.entity.CEFRLevel;
 import tn.esprit.spring.examcontentservice.entity.ExamFormat;
 import tn.esprit.spring.examcontentservice.entity.Topic;
 import tn.esprit.spring.examcontentservice.exception.ResourceNotFoundException;
+import tn.esprit.spring.examcontentservice.metrics.ExamContentMetrics;
 import tn.esprit.spring.examcontentservice.producer.TopicProducer;
 import tn.esprit.spring.examcontentservice.repository.TopicRepository;
 import tn.esprit.spring.examcontentservice.service.TopicService;
@@ -24,6 +25,7 @@ public class TopicServiceImpl implements TopicService {
 
     private final TopicRepository topicRepository;
     private final TopicProducer topicProducer;
+    private final ExamContentMetrics metrics;
 
     @Override
     public TopicResponse create(TopicRequest request) {
@@ -31,6 +33,7 @@ public class TopicServiceImpl implements TopicService {
         apply(topic, request);
         Topic saved = topicRepository.save(topic);
         topicProducer.sendTopicCreated("Nouveau sujet cree : " + saved.getTitle() + " (ID: " + saved.getId() + ")");
+        metrics.topicCreated();
         return TopicResponse.from(saved);
     }
 
@@ -74,9 +77,12 @@ public class TopicServiceImpl implements TopicService {
     private Topic pickRandom(CEFRLevel level, String language, ExamFormat format) {
         List<Topic> candidates = topicRepository.search(level, blankToNull(language), format);
         if (candidates.isEmpty()) {
+            metrics.topicNotFound(level, language);
             throw new ResourceNotFoundException("Aucun sujet ne correspond aux filtres demandes");
         }
-        return candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        Topic drawn = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        metrics.topicDrawn(drawn.getLevel(), drawn.getLanguage());
+        return drawn;
     }
 
     private Topic get(Long id) {

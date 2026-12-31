@@ -10,6 +10,7 @@ import tn.esprit.spring.examcontentservice.entity.CEFRLevel;
 import tn.esprit.spring.examcontentservice.entity.Criterion;
 import tn.esprit.spring.examcontentservice.entity.Grid;
 import tn.esprit.spring.examcontentservice.exception.ResourceNotFoundException;
+import tn.esprit.spring.examcontentservice.metrics.ExamContentMetrics;
 import tn.esprit.spring.examcontentservice.repository.CriterionRepository;
 import tn.esprit.spring.examcontentservice.repository.GridRepository;
 import tn.esprit.spring.examcontentservice.service.GridService;
@@ -25,6 +26,7 @@ public class GridServiceImpl implements GridService {
 
     private final GridRepository gridRepository;
     private final CriterionRepository criterionRepository;
+    private final ExamContentMetrics metrics;
 
     @Override
     public GridResponse create(GridRequest request) {
@@ -50,6 +52,7 @@ public class GridServiceImpl implements GridService {
     @Override
     @Transactional(readOnly = true)
     public GridDTO findByLevelAndLanguage(CEFRLevel level, String language) {
+        metrics.gridRequested(level);
         return gridRepository.search(level, language.trim()).stream()
                 .findFirst()
                 .map(GridDTO::from)

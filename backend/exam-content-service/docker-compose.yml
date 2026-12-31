@@ -14,7 +14,7 @@ services:
 
   exam-content-service:
     build: .
-    image: chedli123/exam-content-service:v1.0
+    image: chedli123/exam-content-service:v1.1
     container_name: exam-content-service
     restart: on-failure
     ports:
@@ -32,6 +32,34 @@ services:
       # IP de Windows vue depuis WSL (peut changer au redemarrage) : ip route show default
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://172.20.208.1:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: localhost
+      # Sans cela, le demarrage reste bloque plusieurs minutes si EurekaServer est arrete
+      EUREKA_CLIENT_RESTTEMPLATETIMEOUT_CONNECTTIMEOUT: "2000"
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    mem_limit: 512m
 
 # ---------------------------------------------------------------------------
 # PREPARATION KEYCLOAK EN DOCKER (rien n'est actif)
