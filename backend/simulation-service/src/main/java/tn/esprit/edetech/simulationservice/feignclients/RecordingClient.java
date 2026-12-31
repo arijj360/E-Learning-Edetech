@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import tn.esprit.edetech.simulationservice.dto.RecordingDto;
 import tn.esprit.edetech.simulationservice.dto.TranscriptDto;
 
-@FeignClient(name = "RECORD-SERVICE")
+@FeignClient(name = "RECORD-SERVICE", configuration = ExamFeignConfig.class)
 public interface RecordingClient {
 
     // Récupérer les informations de l'enregistrement
