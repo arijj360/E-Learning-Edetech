@@ -112,7 +112,7 @@ services:
   analysis:
     <<: *app
     build: ./analysis-service
-    env_file: ../../E-Learning-Edetech/backend/analysis-service/.env
+    env_file: [{ path: "${ANALYSIS_ENV_FILE:-./analysis-service/.env}", required: false }]
     environment:
       MONGO_URI: mongodb://mongo:27017
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
