@@ -68,6 +68,9 @@ public class SecurityConfig {
                                 "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/recordings/rules").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/recordings/*/analyzed").hasRole("SERVICE")
+                        .requestMatchers(HttpMethod.GET, "/api/recordings/*/audio",
+                                "/api/recordings/*/transcript", "/api/recordings/{id:[0-9]+}")
+                                .hasAnyRole("APPRENANT", "FORMATEUR", "SERVICE")
                         .requestMatchers(HttpMethod.GET, RECORDINGS).hasAnyRole("APPRENANT", "FORMATEUR")
                         .requestMatchers(RECORDINGS).hasRole("APPRENANT")
                         .anyRequest().authenticated())

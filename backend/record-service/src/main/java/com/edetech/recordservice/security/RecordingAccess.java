@@ -23,6 +23,15 @@ public class RecordingAccess {
         this.recordingRepository = recordingRepository;
     }
 
+    public boolean canReadForAnalysis(Authentication authentication, Long recordingId) {
+        if (authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_SERVICE".equals(a.getAuthority()))) {
+            return authentication.getPrincipal() instanceof Jwt jwt
+                    && "analysis-service".equals(jwt.getClaimAsString("azp"));
+        }
+        return canRead(authentication, recordingId);
+    }
+
     public boolean canRead(Authentication authentication, Long recordingId) {
         return isFormateur(authentication) || isOwner(authentication, recordingId);
     }

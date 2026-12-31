@@ -31,6 +31,8 @@ public class RecordingAudioController {
     }
 
     @GetMapping("/{id}/audio")
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@recordingAccess.canReadForAnalysis(authentication, #p0)")
     @Operation(
             summary = "Telecharger le fichier audio d'un enregistrement",
             description = "Retourne le fichier audio d'origine (audio/wav, audio/mpeg ou audio/ogg)."

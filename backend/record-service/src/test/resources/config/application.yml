@@ -11,3 +11,11 @@ recording:
 eureka:
   client:
     enabled: false
+
+# Isolated in-memory database for automated tests
+spring:
+  datasource:
+    url: jdbc:h2:mem:recordtest
+  jpa:
+    hibernate:
+      ddl-auto: update

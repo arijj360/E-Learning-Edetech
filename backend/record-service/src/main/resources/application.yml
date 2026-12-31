@@ -24,7 +24,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/oral-platform}
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edetech}
 
   # ── RabbitMQ (docker compose up -d) ──────────────────────────────────────────
   rabbitmq:

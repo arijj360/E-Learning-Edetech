@@ -102,7 +102,7 @@ public class RecordingController {
     // ── GET /api/recordings/{id} ──────────────────────────────────────────────
 
     @GetMapping("/{id}")
-    @PreAuthorize("@recordingAccess.canRead(authentication, #id)")
+    @PreAuthorize("@recordingAccess.canReadForAnalysis(authentication, #id)")
     @Operation(summary = "Consulter les metadonnees d'un enregistrement")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Enregistrement trouve"),
@@ -118,7 +118,7 @@ public class RecordingController {
     // ── GET /api/recordings/{id}/transcript ───────────────────────────────────
 
     @GetMapping("/{id}/transcript")
-    @PreAuthorize("@recordingAccess.canRead(authentication, #id)")
+    @PreAuthorize("@recordingAccess.canReadForAnalysis(authentication, #id)")
     @Operation(
             summary = "Lire la transcription d'un enregistrement",
             description = "Retourne 409 (CONFLICT) avec le statut courant tant que la transcription n'est pas terminee."
