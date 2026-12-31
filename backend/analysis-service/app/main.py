@@ -206,3 +206,12 @@ async def api_docs(request: Request) -> dict:
 
 from app.security import protect_api
 app.middleware("http")(protect_api)
+
+
+from fastapi import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
+
+@app.get("/actuator/prometheus", include_in_schema=False)
+def prometheus_metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

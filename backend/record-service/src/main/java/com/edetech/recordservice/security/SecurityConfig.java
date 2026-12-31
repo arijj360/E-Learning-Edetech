@@ -65,7 +65,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html",
-                                "/actuator/health/**", "/actuator/info").permitAll()
+                                "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/recordings/rules").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/recordings/*/analyzed").hasRole("SERVICE")
                         .requestMatchers(HttpMethod.GET, "/api/recordings/*/audio",

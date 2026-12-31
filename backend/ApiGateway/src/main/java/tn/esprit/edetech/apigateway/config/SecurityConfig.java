@@ -35,7 +35,7 @@ public class SecurityConfig {
                 .authorizeExchange(auth -> auth
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers("/swagger-ui.html", "/swagger-ui/**", "/webjars/**",
-                                "/v3/api-docs/**", "/*/v3/api-docs", "/actuator/health").permitAll()
+                                "/v3/api-docs/**", "/*/v3/api-docs", "/actuator/health", "/actuator/prometheus").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();

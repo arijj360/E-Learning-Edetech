@@ -8,3 +8,5 @@ pydantic-settings>=2.6
 py-eureka-client
 
 PyJWT[crypto]>=2.9
+
+prometheus-client

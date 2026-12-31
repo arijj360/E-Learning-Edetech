@@ -37,7 +37,7 @@ public class SecurityConfig {
                         // Sans cela, une erreur 400 ou 500 serait transformee en 401
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
-                                "/actuator/health").permitAll()
+                                "/actuator/health", "/actuator/prometheus").permitAll()
                         // Sujets, grilles, criteres et descripteurs
                         // Preserve human access. Only the Analysis service can read as a machine here.
                         .requestMatchers(HttpMethod.GET, "/api/grids/{level:[BC][12]}",

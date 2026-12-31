@@ -33,7 +33,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
-                                "/actuator/health").permitAll()
+                                "/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers("/api/certifications/test/**").hasRole("FORMATEUR")
                         .requestMatchers(HttpMethod.GET, "/api/certifications/**",
                                 "/api/attestations/reference/*")

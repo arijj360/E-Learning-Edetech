@@ -35,7 +35,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
-                                "/actuator/health").permitAll()
+                                "/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users", "/api/progress/group/*").hasAnyRole(staff)
                         .requestMatchers(HttpMethod.GET, "/api/**").hasAnyRole(all)
                         .requestMatchers(HttpMethod.PATCH, "/api/alerts/*/read").hasAnyRole(all)

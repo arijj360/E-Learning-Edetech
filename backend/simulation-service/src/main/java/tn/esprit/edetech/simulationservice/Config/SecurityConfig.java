@@ -32,7 +32,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
-                                "/actuator/health").permitAll()
+                                "/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers("/api/simulations/test/**",
                                 "/api/simulations/check-user/**").hasRole("FORMATEUR")
                         .requestMatchers("/api/simulations/**").hasAnyRole("APPRENANT", "FORMATEUR")

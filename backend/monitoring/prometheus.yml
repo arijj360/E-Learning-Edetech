@@ -1,16 +1,31 @@
 global:
   scrape_interval: 10s
-
 scrape_configs:
-  - job_name: record-service
-    metrics_path: /actuator/prometheus
-    static_configs: [{ targets: ["record-service:8037"] }]
-  - job_name: analysis-service
-    metrics_path: /actuator/prometheus
-    static_configs: [{ targets: ["analysis-service:8087"] }]
   - job_name: gateway
     metrics_path: /actuator/prometheus
-    static_configs: [{ targets: ["gateway:8089"] }]
+    static_configs: [{ targets: ['gateway:8089'] }]
   - job_name: eureka
     metrics_path: /actuator/prometheus
-    static_configs: [{ targets: ["eureka:8761"] }]
+    static_configs: [{ targets: ['eureka:8761'] }]
+  - job_name: exam-content-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ['exam-content:8082'] }]
+  - job_name: user-progress-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ['user-progress:8083'] }]
+  - job_name: simulation-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ['simulation:8084'] }]
+  - job_name: certification-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ['certification:8085'] }]
+  - job_name: feedback-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ['feedback:8086'] }]
+  - job_name: record-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ['record:8037'] }]
+  - job_name: analysis-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ['analysis:8087'] }]
+
