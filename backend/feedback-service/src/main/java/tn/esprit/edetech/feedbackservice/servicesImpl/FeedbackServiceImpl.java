@@ -3,6 +3,8 @@ package tn.esprit.edetech.feedbackservice.servicesImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tn.esprit.edetech.feedbackservice.clients.UserProgressClient;
 import tn.esprit.edetech.feedbackservice.dto.CorrectionRequest;
 import tn.esprit.edetech.feedbackservice.dto.ExerciseRequest;
@@ -95,7 +97,17 @@ public class FeedbackServiceImpl implements FeedbackService {
         Feedback feedback = new Feedback();
         applyRequestFields(feedback, request);
         Feedback saved = feedbackRepository.save(feedback);
-        feedbackEventPublisher.publishFeedbackCreated(saved);
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    feedbackEventPublisher.publishFeedbackCreated(saved);
+                }
+            });
+        } else {
+            feedbackEventPublisher.publishFeedbackCreated(saved);
+        }
         return FeedbackResponse.fromEntity(saved);
     }
 

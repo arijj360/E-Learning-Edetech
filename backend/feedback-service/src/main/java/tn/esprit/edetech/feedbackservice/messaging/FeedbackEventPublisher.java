@@ -51,9 +51,10 @@ public class FeedbackEventPublisher {
     }
 
     private double computeAverageScore(Feedback feedback) {
-        double grammar = feedback.getGrammarScore() != null ? feedback.getGrammarScore() : 0.0;
-        double lexicon = feedback.getLexiconScore() != null ? feedback.getLexiconScore() : 0.0;
-        double intonation = feedback.getIntonationScore() != null ? feedback.getIntonationScore() : 0.0;
-        return Math.round(((grammar + lexicon + intonation) / 3.0) * 100.0) / 100.0;
+        double average = java.util.stream.Stream.of(feedback.getGrammarScore(),
+                        feedback.getLexiconScore(), feedback.getIntonationScore())
+                .filter(java.util.Objects::nonNull)
+                .mapToDouble(Double::doubleValue).average().orElse(0.0);
+        return Math.round(average * 100.0) / 100.0;
     }
 }

@@ -24,6 +24,27 @@ public class RabbitMQConfig {
     public static final String FEEDBACK_VALIDATED_ROUTING_KEY = "feedback.validated";
 
     public static final String EDETECH_EXCHANGE = "edetech.events";
+    public static final String ANALYSIS_QUEUE = "feedback.analysis-completed";
+
+    @Bean
+    public Queue analysisFailedQueue() {
+        return QueueBuilder.durable(ANALYSIS_QUEUE + ".failed").build();
+    }
+
+    @Bean
+    public Queue analysisCompletedQueue() {
+        return QueueBuilder.durable(ANALYSIS_QUEUE)
+                .deadLetterExchange("")
+                .deadLetterRoutingKey(ANALYSIS_QUEUE + ".failed").build();
+    }
+
+    @Bean
+    public Binding analysisCompletedBinding(
+            @Qualifier("analysisCompletedQueue") Queue queue,
+            @Qualifier("edetechExchange") TopicExchange exchange) {
+        return BindingBuilder.bind(queue).to(exchange).with("analysis.completed");
+    }
+
     public static final String USER_DELETED_QUEUE = "feedback.user-deleted";
     public static final String USER_DELETED_ROUTING_KEY = "user.deleted";
     public static final String FEEDBACK_CREATED_ROUTING_KEY = "feedback.created";

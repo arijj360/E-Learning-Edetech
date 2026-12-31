@@ -6,9 +6,11 @@ import json
 import logging
 import math
 
+import os
 import httpx
 
 from app import repository
+from app.service_auth import internal
 from app.config import settings
 from app.models import Analysis, AnalysisCreate
 
@@ -37,19 +39,22 @@ async def fetch_grid(
         language: str | None
 ) -> str:
 
+    cefr = str(level or "").strip().upper()
+    lang = str(language or "").strip().lower().replace("_", "-").split("-")[0]
+    lang = {"english": "en", "french": "fr", "francais": "fr", "français": "fr"}.get(lang, lang)
+    if cefr not in {"B1", "B2", "C1", "C2"} or lang not in {"en", "fr"}:
+        logger.warning("Missing or unsupported grid parameters, using default criteria")
+        return DEFAULT_GRID
+    if os.getenv("EDETECH_GRID_CASE", "upper") != "lower":
+        lang = lang.upper()
     try:
-
-        response = await http.get(
-            f"{settings.exam_content_url}/api/grids",
-            params={
-                "level": level,
-                "language": language,
-            },
+        response = await internal(
+            "GET", f"/exam-content/api/grids/{cefr}", params={"lang": lang}
         )
 
         response.raise_for_status()
 
-        if response.json():
+        if isinstance(response.json(), dict) and response.json():
 
             logger.info(
                 "Grille trouvee pour %s / %s",
@@ -94,9 +99,8 @@ async def fetch_topic(
 
             try:
 
-                response = await http.get(
-                    f"{settings.exam_content_url}"
-                    f"/api/topics/{topic_id}"
+                response = await internal(
+                    "GET", f"/exam-content/api/topics/{topic_id}"
                 )
 
                 response.raise_for_status()
@@ -504,6 +508,12 @@ async def analyze(event: dict) -> list[Analysis]:
 
         for audio_id in audio_ids:
 
+            base = f"/record/api/recordings/{audio_id}"
+            metadata = await internal("GET", base)
+            metadata.raise_for_status()
+            owner = metadata.json().get("userId")
+            if owner is None or str(owner) != str(event["userId"]):
+                raise RuntimeError("Missing or mismatched Record userId")
             # Eviter les analyses en double
             known = [
                 analysis
@@ -522,6 +532,8 @@ async def analyze(event: dict) -> list[Analysis]:
                     audio_id
                 )
 
+                if str(known[0].userId) != str(owner):
+                    raise RuntimeError("Stored analysis belongs to another learner")
                 analyses.append(known[0])
 
                 continue
@@ -535,15 +547,8 @@ async def analyze(event: dict) -> list[Analysis]:
 
             topic_title, topic_prompt = topic
 
-            base = (
-                f"{settings.record_url}"
-                f"/api/recordings/{audio_id}"
-            )
-
             # Recuperation audio
-            audio = await http.get(
-                f"{base}/audio"
-            )
+            audio = await internal("GET", f"{base}/audio")
 
             audio.raise_for_status()
 
@@ -554,9 +559,7 @@ async def analyze(event: dict) -> list[Analysis]:
                 )
 
             # Recuperation transcription Vosk
-            transcript_response = await http.get(
-                f"{base}/transcript"
-            )
+            transcript_response = await internal("GET", f"{base}/transcript")
 
             transcript_response.raise_for_status()
 
@@ -626,45 +629,12 @@ async def analyze(event: dict) -> list[Analysis]:
 
 async def mark_analyzed(recording_id: int) -> None:
 
-    try:
-
-        async with httpx.AsyncClient(timeout=10) as http:
-
-            base = (
-                f"{settings.record_url}"
-                f"/api/recordings/{recording_id}"
-            )
-
-            response = await http.post(
-                f"{base}/analyzed"
-            )
-
-            if response.status_code == 409:
-
-                current = await http.get(base)
-
-                current.raise_for_status()
-
-                if current.json().get("status") == "ANALYZED":
-
-                    logger.info(
-                        "Audio %s deja analyse",
-                        recording_id
-                    )
-
-                    return
-
-            response.raise_for_status()
-
-            logger.info(
-                "Audio %s marque ANALYZED",
-                recording_id
-            )
-
-    except (httpx.HTTPError, ValueError) as exc:
-
-        logger.warning(
-            "Record-service non prevenu [%s] : %s",
-            recording_id,
-            exc
-        )
+    base = f"/record/api/recordings/{recording_id}"
+    response = await internal("POST", f"{base}/analyzed")
+    if response.status_code == 409:
+        current = await internal("GET", base)
+        current.raise_for_status()
+        if current.json().get("status") == "ANALYZED":
+            return
+    response.raise_for_status()
+    logger.info("Marked recording %s ANALYZED", recording_id)

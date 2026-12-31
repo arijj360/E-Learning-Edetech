@@ -13,7 +13,7 @@ logger = logging.getLogger("analysis.consumer")
 
 async def start_consumer() -> AbstractRobustConnection:
     connection = await aio_pika.connect_robust(settings.rabbitmq_url)
-    channel = await connection.channel()
+    channel = await connection.channel(publisher_confirms=True, on_return_raises=True)
     await channel.set_qos(prefetch_count=1)
 
     exchange = await channel.declare_exchange(
@@ -28,7 +28,7 @@ async def start_consumer() -> AbstractRobustConnection:
         async with message.process(requeue=True):
             try:
                 event = json.loads(message.body)
-                logger.info("SimulationFinished recu : %s", event)
+                logger.info("SimulationFinished id=%s", event.get("simulationId"))
                 for analysis in await pipeline.analyze(event):
                     completed = {
                         "eventId": str(uuid.uuid4()),
@@ -40,6 +40,7 @@ async def start_consumer() -> AbstractRobustConnection:
                         "language": event.get("language"),
                         "criterionScores": [c.model_dump() for c in analysis.criterionScores],
                     }
+                    await pipeline.mark_analyzed(analysis.recordingId)
                     await exchange.publish(
                         aio_pika.Message(
                             json.dumps(completed).encode(),
@@ -47,9 +48,9 @@ async def start_consumer() -> AbstractRobustConnection:
                             delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
                         ),
                         routing_key=settings.rabbitmq_completed_key,
+                        mandatory=True,
                     )
-                    await pipeline.mark_analyzed(analysis.recordingId)
-                    logger.info("AnalysisCompleted publie : %s", completed)
+                    logger.info("AnalysisCompleted recording=%s", analysis.recordingId)
             except Exception:
                 logger.exception("Analyse impossible, message deplace dans %s", failed.name)
                 await channel.default_exchange.publish(
