@@ -1,0 +1,134 @@
+name: backend
+
+x-java: &java
+  SPRING_PROFILES_ACTIVE: keycloak
+  JAVA_TOOL_OPTIONS: -Xmx384m
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+  EUREKA_SERVER_URL: http://eureka:8761/eureka/
+  EUREKA_URI: http://eureka:8761/eureka/
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  SPRING_RABBITMQ_HOST: rabbitmq
+  RABBITMQ_HOST: rabbitmq
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8180/realms/edetech
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/edetech/protocol/openid-connect/certs
+
+x-db: &db
+  SPRING_DATASOURCE_USERNAME: root
+  SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+
+x-app: &app
+  restart: on-failure
+  depends_on:
+    mysql: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes: [mysql_data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 10s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    ports: ["127.0.0.1:15672:15672"]
+    volumes: [rabbit_data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 20
+  mongo:
+    image: mongo:8
+    volumes: [mongo_data:/data/db]
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm"]
+    ports: ["127.0.0.1:8180:8080"]
+    environment:
+      KC_HOSTNAME: http://localhost:8180
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
+      ANALYSIS_CLIENT_SECRET: ${ANALYSIS_CLIENT_SECRET}
+      DEMO_APPRENANT_PASSWORD: ${DEMO_APPRENANT_PASSWORD}
+      DEMO_APPRENANT2_PASSWORD: ${DEMO_APPRENANT2_PASSWORD}
+      DEMO_FORMATEUR_PASSWORD: ${DEMO_FORMATEUR_PASSWORD}
+      DEMO_ETABLISSEMENT_PASSWORD: ${DEMO_ETABLISSEMENT_PASSWORD}
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./keycloak/realm/edetech-realm.json:/opt/keycloak/data/import/edetech-realm.json:ro
+
+  eureka:
+    build: ./EurekaServer
+    ports: ["127.0.0.1:18761:8761"]
+  gateway:
+    <<: *app
+    build: ./ApiGateway
+    ports: ["127.0.0.1:18089:8089"]
+    environment:
+      <<: *java
+      EUREKA_INSTANCE_HOSTNAME: gateway
+  exam-content:
+    <<: *app
+    build: ./exam-content-service
+    environment: *java
+  user-progress:
+    <<: *app
+    build: ./user-progress-service
+    environment:
+      <<: *java
+      EUREKA_INSTANCE_HOSTNAME: user-progress
+      EDETECH_DEMO_SEED: "true"
+  simulation:
+    <<: *app
+    build: ./simulation-service
+    environment:
+      <<: [*java, *db]
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/simulation_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+  certification:
+    <<: *app
+    build: ./certification-service
+    environment:
+      <<: [*java, *db]
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/certification_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+  feedback:
+    <<: *app
+    build: ./feedback-service
+    environment:
+      <<: [*java, *db]
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/feedback_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+  record:
+    <<: *app
+    build: ./record-service
+    environment:
+      <<: *java
+      VOSK_MODELS_PATH: /app/models
+    volumes:
+      - record_data:/app/data
+      - ./record-service/models:/app/models:ro
+  analysis:
+    <<: *app
+    build: ./analysis-service
+    env_file: ../../E-Learning-Edetech/backend/analysis-service/.env
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      RECORD_URL: http://record:8037
+      EXAM_CONTENT_URL: http://exam-content:8082
+      EUREKA_SERVER: http://eureka:8761/eureka/
+      APP_HOST: analysis
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/edetech
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/edetech/protocol/openid-connect/certs
+      EDETECH_AUTH_ORIGIN: http://keycloak:8080
+      EDETECH_GATEWAY_ORIGIN: http://gateway:8089
+      ANALYSIS_CLIENT_SECRET: ${ANALYSIS_CLIENT_SECRET}
+
+volumes:
+  mysql_data:
+  rabbit_data:
+  mongo_data:
+  keycloak_data:
+  record_data:

@@ -6,7 +6,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 ISSUER = os.getenv("KEYCLOAK_ISSUER_URI", "http://localhost:8180/realms/edetech")
-JWKS = jwt.PyJWKClient(f"{ISSUER}/protocol/openid-connect/certs")
+JWKS = jwt.PyJWKClient(os.getenv("KEYCLOAK_JWKS_URI", f"{ISSUER}/protocol/openid-connect/certs"))
 ALLOWED_ROLES = {"FORMATEUR"}
 
 
