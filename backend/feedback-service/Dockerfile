@@ -2,9 +2,8 @@
 FROM maven:3.9.9-eclipse-temurin-17 AS build
 WORKDIR /app
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
 COPY src ./src
-RUN mvn clean package -DskipTests -B
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -q package -DskipTests -Daether.connector.http.retryHandler.count=5
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
