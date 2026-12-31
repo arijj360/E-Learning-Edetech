@@ -1,6 +1,8 @@
 package com.edetech.recordservice.service;
 
 import com.edetech.recordservice.entity.Recording;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -20,13 +22,16 @@ public class TranscriptionAsyncService {
     private final RecordingLifecycleService lifecycle;
     private final SpeechToTextClient speechToTextClient;
     private final TranscribedEventDispatcher eventDispatcher;
+    private final MeterRegistry metrics;
 
     public TranscriptionAsyncService(RecordingLifecycleService lifecycle,
                                      SpeechToTextClient speechToTextClient,
-                                     TranscribedEventDispatcher eventDispatcher) {
+                                     TranscribedEventDispatcher eventDispatcher,
+                                     MeterRegistry metrics) {
         this.lifecycle = lifecycle;
         this.speechToTextClient = speechToTextClient;
         this.eventDispatcher = eventDispatcher;
+        this.metrics = metrics;
     }
 
     @Async("transcriptionExecutor")
@@ -41,17 +46,25 @@ public class TranscriptionAsyncService {
         }
 
         RecordingTranscribedEvent event;
+        Timer.Sample timer = Timer.start(metrics);
         try {
             TranscriptionResult result =
                     speechToTextClient.transcribe(recording.getFilePath(), recording.getLanguage());
             event = lifecycle.completeTranscription(recordingId, result);
         } catch (Exception | LinkageError ex) { // LinkageError : bibliotheque native Vosk absente
             log.error("Echec de la transcription [id={}]", recordingId, ex);
+            record(timer, recording.getLanguage(), "failed");
             lifecycle.fail(recordingId, ex.getMessage());
             return;
         }
+        record(timer, recording.getLanguage(), "ok");
 
         log.info("Transcription terminee [id={}, confiance={}]", recordingId, event.confidence());
         eventDispatcher.dispatch(event);
+    }
+
+    /** Nombre et duree des transcriptions, visibles dans Grafana. */
+    private void record(Timer.Sample timer, String language, String result) {
+        timer.stop(metrics.timer("recording.transcription", "language", language, "result", result));
     }
 }

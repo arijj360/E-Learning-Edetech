@@ -67,6 +67,11 @@ public class Recording {
     @Column(nullable = false)
     private boolean eventPublished;
 
+    /** Décision du formateur, null tant qu'aucun feedback n'est validé. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feedback_status", length = 20)
+    private FeedbackStatus feedbackStatus;
+
     /** Durée audio en secondes, mesurée par le serveur. */
     private Integer durationSeconds;
 
@@ -124,6 +129,9 @@ public class Recording {
 
     public boolean isEventPublished() { return eventPublished; }
     public void setEventPublished(boolean eventPublished) { this.eventPublished = eventPublished; }
+
+    public FeedbackStatus getFeedbackStatus() { return feedbackStatus; }
+    public void setFeedbackStatus(FeedbackStatus feedbackStatus) { this.feedbackStatus = feedbackStatus; }
 
     public RecordingStatus getStatus() { return status; }
     public void setStatus(RecordingStatus status) { this.status = status; }

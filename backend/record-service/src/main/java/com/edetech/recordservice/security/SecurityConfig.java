@@ -65,7 +65,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html",
-                                "/actuator/health/**", "/actuator/info").permitAll()
+                                "/actuator/health/**", "/actuator/info",
+                                // Lu par Prometheus sur le reseau interne : le port du service n'est pas publie
+                                "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/recordings/rules").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/recordings/*/analyzed").hasRole("SERVICE")
                         .requestMatchers(HttpMethod.GET, RECORDINGS).hasAnyRole("APPRENANT", "FORMATEUR")

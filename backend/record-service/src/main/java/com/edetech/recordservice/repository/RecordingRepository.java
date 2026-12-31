@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,6 +23,8 @@ public interface RecordingRepository extends JpaRepository<Recording, Long> {
     int countByUserIdAndSessionIdAndMode(Long userId, Long sessionId, RecordingMode mode);
 
     List<Recording> findTop50ByStatusInAndEventPublishedFalseOrderByIdAsc(List<RecordingStatus> statuses);
+
+    List<Recording> findByStatusInAndCreatedAtBeforeOrderByIdAsc(List<RecordingStatus> statuses, LocalDateTime before);
 
     /** Propriétaire d'un enregistrement, pour le contrôle d'accès. */
     @Query("select r.userId from Recording r where r.id = :id")

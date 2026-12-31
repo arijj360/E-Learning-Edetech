@@ -1,5 +1,6 @@
 package com.edetech.recordservice.dto;
 
+import com.edetech.recordservice.entity.FeedbackStatus;
 import com.edetech.recordservice.entity.Recording;
 import com.edetech.recordservice.entity.RecordingMode;
 import com.edetech.recordservice.entity.RecordingStatus;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
  * @param locked          vrai si la modification et la suppression sont interdites
  * @param failureReason   raison du dernier échec de transcription
  * @param eventPublished  vrai si RecordingTranscribed a été reçu par le broker
+ * @param feedbackStatus  décision du formateur, null si aucun feedback validé
  * @param createdAt       date/heure de création
  */
 @Schema(description = "Métadonnées d'un enregistrement audio")
@@ -63,6 +65,9 @@ public record RecordingResponse(
         @Schema(description = "Vrai si l'événement RecordingTranscribed a été reçu par RabbitMQ")
         boolean eventPublished,
 
+        @Schema(description = "Décision du formateur sur le feedback, null si aucun feedback validé")
+        FeedbackStatus feedbackStatus,
+
         @Schema(description = "Date/heure de création (ISO-8601)")
         LocalDateTime createdAt
 
@@ -82,6 +87,7 @@ public record RecordingResponse(
                 recording.isLocked(),
                 recording.getFailureReason(),
                 recording.isEventPublished(),
+                recording.getFeedbackStatus(),
                 recording.getCreatedAt()
         );
     }

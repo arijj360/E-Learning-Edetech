@@ -77,6 +77,19 @@ public class RecordingLifecycleService {
         lock(id).setEventPublished(true);
     }
 
+    /**
+     * Note la décision du formateur. Ce n'est pas une étape du cycle de vie : le feedback
+     * peut arriver avant la fin de l'analyse, puis être ajusté.
+     *
+     * @return faux si l'enregistrement n'existe pas ou appartient à un autre utilisateur
+     */
+    public boolean recordFeedback(Long id, Long userId, FeedbackStatus status) {
+        Recording recording = recordingRepository.findByIdForUpdate(id).orElse(null);
+        if (recording == null || !recording.getUserId().equals(userId)) return false;
+        recording.setFeedbackStatus(status);
+        return true;
+    }
+
     static RecordingTranscribedEvent toEvent(Recording recording) {
         Transcript transcript = recording.getTranscript();
         return new RecordingTranscribedEvent(

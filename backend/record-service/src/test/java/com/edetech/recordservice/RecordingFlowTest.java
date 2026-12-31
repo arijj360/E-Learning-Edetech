@@ -1,6 +1,9 @@
 package com.edetech.recordservice;
 
+import com.edetech.recordservice.service.FeedbackValidatedEvent;
+import com.edetech.recordservice.service.FeedbackValidatedListener;
 import com.edetech.recordservice.service.RecordingEventPublisher;
+import com.edetech.recordservice.service.RecordingLifecycleService;
 import com.edetech.recordservice.service.SpeechToTextClient;
 import com.edetech.recordservice.service.TranscriptionResult;
 import com.jayway.jsonpath.JsonPath;
@@ -41,6 +44,7 @@ class RecordingFlowTest {
     private static final AtomicInteger USER = new AtomicInteger(1000);
 
     @Autowired MockMvc mvc;
+    @Autowired RecordingLifecycleService lifecycle;
     @MockitoBean SpeechToTextClient speechToText;
     @MockitoBean RecordingEventPublisher publisher;
 
@@ -158,6 +162,31 @@ class RecordingFlowTest {
                 event -> event != null && event.recordingId() == id && event.text().equals("Bonjour")));
         for (int i = 0; i < 50 && !(boolean) JsonPath.read(json(id), "$.eventPublished"); i++) Thread.sleep(50);
         mvc.perform(get("/api/recordings/{id}", id).with(apprenant(userId))).andExpect(jsonPath("$.eventPublished").value(true));
+    }
+
+    @Test
+    @DisplayName("Feedback du formateur : enregistre, ajustable, ignore s'il ne correspond pas")
+    void feedbackValidated() throws Exception {
+        FeedbackValidatedListener listener = new FeedbackValidatedListener(lifecycle);
+        long id = created(upload(audio(2), "TRAINING", null)
+                .andExpect(jsonPath("$.feedbackStatus").isEmpty()));
+        awaitStatus(id, "TRANSCRIBED");
+
+        listener.onFeedbackValidated(new FeedbackValidatedEvent(1L, id, userId, "AUTO_GENERATED", 10.0));
+        listener.onFeedbackValidated(new FeedbackValidatedEvent(1L, id, userId + 1, "VALIDATED", 10.0));
+        listener.onFeedbackValidated(new FeedbackValidatedEvent(1L, 999_999L, userId, "VALIDATED", 10.0));
+        expectFeedback(id, null);
+
+        listener.onFeedbackValidated(new FeedbackValidatedEvent(1L, id, userId, "VALIDATED", 10.0));
+        listener.onFeedbackValidated(new FeedbackValidatedEvent(1L, id, userId, "VALIDATED", 10.0));
+        expectFeedback(id, "VALIDATED");
+        listener.onFeedbackValidated(new FeedbackValidatedEvent(1L, id, userId, "ADJUSTED", 12.0));
+        expectFeedback(id, "ADJUSTED");
+        awaitStatus(id, "TRANSCRIBED"); // le cycle de vie n'est pas touche
+    }
+
+    private void expectFeedback(long id, String expected) throws Exception {
+        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(json(id), "$.feedbackStatus")).isEqualTo(expected);
     }
 
     private MockMultipartFile audio(double seconds) {

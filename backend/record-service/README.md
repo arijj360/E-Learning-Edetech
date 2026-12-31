@@ -38,6 +38,9 @@ Toute autre transition est refusée (409). Un fichier refusé au contrôle n'est
 
 ## 🚀 Lancer le service
 
+Toute la plateforme avec Docker (PostgreSQL, monitoring) : voir `backend/README.md`.
+Pour lancer seulement ce service depuis Maven, avec H2 en mémoire :
+
 ```powershell
 cd E-Learning-Edetech/backend/record-service
 powershell -ExecutionPolicy Bypass -File scripts/download-models.ps1   # une seule fois
@@ -75,7 +78,7 @@ Le service écoute sur **`http://localhost:8037`**.
 ### Sécurité (Keycloak)
 
 Chaque appel doit envoyer `Authorization: Bearer <access_token>`. Comptes de test et obtention
-d'un token : `backend/keycloak/README.md`. Dans Swagger, coller le token avec le bouton **Authorize**.
+d'un token : `backend/keycloak/README.md`. Dans Swagger, le bouton **Authorize** demande directement `username` et `password` (`client_secret` reste vide) ; se reconnecter à l'expiration du token (15 min).
 
 | Rôle | Accès |
 |------|-------|
@@ -110,6 +113,7 @@ Swagger, `/actuator/health` et `/actuator/info` restent publics.
 | `EUREKA_SERVER_URL` | `http://localhost:8761/eureka/` | URL du serveur Eureka |
 | `EUREKA_REGISTER`, `EUREKA_FETCH` | `true` | Activer l'inscription Eureka |
 | `KEYCLOAK_ISSUER_URI` | `http://localhost:8180/realms/oral-platform` | Issuer des JWT acceptés |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | H2 en mémoire | Base de données (PostgreSQL dans Docker) |
 | `H2_CONSOLE_ENABLED` | `false` | Activer la console H2 |
 | `RECORDING_STORAGE_PATH` | `./data/recordings` | Variable d'environnement pour le chemin de stockage |
 
@@ -152,10 +156,18 @@ void onTranscribed(RecordingTranscribedEvent event) {
 
 ---
 
-## 🚫 Hors périmètre (session actuelle)
+## 🔌 Événement reçu : FeedbackValidated
 
-- ❌ Conteneurisation Docker (session 9)
-- ❌ Appels synchrones vers d'autres microservices
+Publié par feedback-service quand un formateur valide ou ajuste un feedback.
+Exchange `oral-platform.events` (topic), clé `feedback.validated`, file durable `record.feedback-validated`.
+
+```json
+{ "feedbackId": 3, "recordingId": 1, "userId": 42, "status": "VALIDATED", "averageScore": 14.5 }
+```
+
+`feedbackStatus` (`VALIDATED` ou `ADJUSTED`) apparaît alors dans `GET /api/recordings/{id}`.
+Le message est ignoré si le statut est `AUTO_GENERATED`, si l'enregistrement n'existe pas
+ou si `userId` n'est pas son propriétaire. Un message en erreur est abandonné après 5 essais.
 
 ---
 
@@ -165,7 +177,7 @@ void onTranscribed(RecordingTranscribedEvent event) {
 |-------|-------|---------------|
 | Java | 17 (LTS) | Requis par Spring Boot 3.x |
 | Build | Maven | Cohérence avec le reste du projet |
-| BDD | H2 en mémoire | Dev/test rapide, zéro configuration |
+| BDD | PostgreSQL (Docker), H2 (dev, tests) | Données conservées ; tests rapides sans installation |
 | Lombok | ✅ | Réduit le boilerplate des entités |
-| Actuator | ✅ | Health check pour le futur Docker Compose |
+| Actuator | ✅ | Health check Docker, métriques Prometheus (dont `recording_transcription_seconds`) |
 | Pool asynchrone | 2 core / 4 max / queue 50 | Équilibre charge / ressources |

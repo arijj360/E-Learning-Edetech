@@ -4,10 +4,10 @@ spring:
 
   # ── Base de données ──────────────────────────────────────────────────────────
   datasource:
-    url: jdbc:h2:mem:recordingdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+    # H2 en memoire par defaut (dev, tests) ; PostgreSQL dans backend/docker-compose.yml
+    url: ${DB_URL:jdbc:h2:mem:recordingdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
   jpa:
     hibernate:
       ddl-auto: update
@@ -33,6 +33,11 @@ spring:
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
     publisher-confirm-type: simple
+    listener:
+      simple:
+        # Un message en erreur est abandonne apres 5 essais, au lieu d'etre relu sans fin
+        retry: { enabled: true, max-attempts: 5, initial-interval: 1s, multiplier: 2 }
+        default-requeue-rejected: false
 
   # ── Upload multipart ─────────────────────────────────────────────────────────
   servlet:
@@ -78,15 +83,25 @@ recording:
     SIMULATION: { min-seconds: 5,  max-seconds: 180, max-attempts: 0, locked: false }
     EXAM:       { min-seconds: 30, max-seconds: 120, max-attempts: 2, locked: true }
 
+# ── Swagger : client Keycloak pre-rempli dans "Authorize" ──────────────────────
+springdoc:
+  swagger-ui:
+    oauth:
+      client-id: oral-web
+
 # ── Actuator ─────────────────────────────────────────────────────────────────
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: when_authorized
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging:

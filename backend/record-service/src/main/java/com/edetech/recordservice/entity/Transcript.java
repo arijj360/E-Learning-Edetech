@@ -21,8 +21,7 @@ public class Transcript {
     private Recording recording;
 
     /** Texte transcrit depuis l'audio. */
-    @Lob
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "text") // pas @Lob : type oid sous PostgreSQL
     private String text;
 
     /** Score de confiance du moteur STT (entre 0.0 et 1.0). */

@@ -255,6 +255,6 @@ class RecordingControllerTest {
 
     private RecordingResponse response(Long id, RecordingStatus status) {
         return new RecordingResponse(id, 42L, "FR", "oral_exam.wav", 12, status,
-                RecordingMode.TRAINING, null, null, false, null, false, NOW);
+                RecordingMode.TRAINING, null, null, false, null, false, null, NOW);
     }
 }
