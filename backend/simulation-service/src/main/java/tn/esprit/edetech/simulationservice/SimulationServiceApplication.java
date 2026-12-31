@@ -13,4 +13,5 @@ public class SimulationServiceApplication {
     public static void main(String[] args) {
         SpringApplication.run(SimulationServiceApplication.class, args);
     }
+
 }

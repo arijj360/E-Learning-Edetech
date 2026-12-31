@@ -25,7 +25,20 @@ public class SimulationController {
 
     @GetMapping("/check-user/{userId}")
     public UserDto checkUser(@PathVariable String userId) {
-        return userProgressClient.getUser(userId);
+        try {
+            return userProgressClient.getUser(userId);
+        } catch (feign.FeignException ex) {
+            HttpStatus status = switch (ex.status()) {
+                case 400 -> HttpStatus.BAD_REQUEST;
+                case 401 -> HttpStatus.UNAUTHORIZED;
+                case 403 -> HttpStatus.FORBIDDEN;
+                case 404 -> HttpStatus.NOT_FOUND;
+                case -1, 503, 504 -> HttpStatus.SERVICE_UNAVAILABLE;
+                default -> HttpStatus.BAD_GATEWAY;
+            };
+            throw new org.springframework.web.server.ResponseStatusException(
+                    status, "User Progress lookup failed", ex);
+        }
     }
 
     @PostMapping
