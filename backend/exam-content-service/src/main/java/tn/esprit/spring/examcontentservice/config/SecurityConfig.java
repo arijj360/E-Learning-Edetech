@@ -39,6 +39,21 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/actuator/health").permitAll()
                         // Sujets, grilles, criteres et descripteurs
+                        // Preserve human access. Only the Analysis service can read as a machine here.
+                        .requestMatchers(HttpMethod.GET, "/api/grids/{level:[BC][12]}",
+                                "/api/topics/{id:[0-9]+}")
+                        .access((supplier, context) -> {
+                            var principal = supplier.get();
+                            var authorities = principal.getAuthorities();
+                            boolean human = authorities.stream().anyMatch(a ->
+                                    List.of("ROLE_APPRENANT", "ROLE_FORMATEUR", "ROLE_ETABLISSEMENT")
+                                            .contains(a.getAuthority()));
+                            boolean analysis = principal.getPrincipal() instanceof Jwt token
+                                    && "analysis-service".equals(token.getClaimAsString("azp"))
+                                    && authorities.stream().anyMatch(a -> "ROLE_SERVICE".equals(a.getAuthority()));
+                            return new org.springframework.security.authorization.AuthorizationDecision(
+                                    human || analysis);
+                        })
                         .requestMatchers(HttpMethod.GET, "/api/**")
                         .hasAnyRole("APPRENANT", "FORMATEUR", "ETABLISSEMENT")
                         .requestMatchers("/api/**").hasRole("FORMATEUR")
