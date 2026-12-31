@@ -203,3 +203,6 @@ async def api_docs(request: Request) -> dict:
     ]
 
     return schema
+
+from app.security import protect_api
+app.middleware("http")(protect_api)
